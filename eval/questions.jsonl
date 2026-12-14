@@ -1,0 +1,20 @@
+{"question": "How many orders are there?", "sql": "select count(*) from orders"}
+{"question": "How many orders were delivered?", "sql": "select count(*) from orders where order_status='delivered'"}
+{"question": "How many orders were canceled?", "sql": "select count(*) from orders where order_status='canceled'"}
+{"question": "How many orders are there in each status?", "sql": "select order_status, count(*) from orders group by 1"}
+{"question": "What is the overall late delivery rate?", "sql": "select avg(is_late::int) from orders"}
+{"question": "How many orders were delivered late?", "sql": "select count(*) from orders where is_late"}
+{"question": "What is the average delivery time in days?", "sql": "select avg(date_diff('day',purchased_at,delivered_at)) from orders"}
+{"question": "What is the late delivery rate for each customer state?", "sql": "select c.state, avg(o.is_late::int) from orders o join customers c using (customer_id) group by 1"}
+{"question": "What is the total revenue?", "sql": "select sum(i.price) from order_items i join orders o using (order_id) where o.order_status not in ('canceled','unavailable')"}
+{"question": "What is the revenue for each product category?", "sql": "select p.category, sum(i.price) from order_items i join orders o using (order_id) join products p using (product_id) where o.order_status not in ('canceled','unavailable') group by 1"}
+{"question": "Which 5 sellers have the highest revenue?", "sql": "select i.seller_id, sum(i.price) from order_items i join orders o using (order_id) where o.order_status not in ('canceled','unavailable') group by 1 order by 2 desc, 1 limit 5", "ordered": true}
+{"question": "Which 5 sellers have the most late orders?", "sql": "select i.seller_id, count(distinct o.order_id) from order_items i join orders o using (order_id) where o.is_late group by 1 order by 2 desc, 1 limit 5", "ordered": true}
+{"question": "What is the average review score?", "sql": "select avg(score) from reviews"}
+{"question": "What is the average review score for late orders compared with on-time orders?", "sql": "select o.is_late, avg(r.score) from orders o join reviews r using (order_id) where o.is_late is not null group by 1"}
+{"question": "How many sellers are in each state?", "sql": "select state, count(*) from sellers group by 1"}
+{"question": "How many orders were placed in each month?", "sql": "select date_trunc('month',purchased_at) m, count(*) from orders group by 1 order by 1", "ordered": true}
+{"question": "What is the total payment value by payment type?", "sql": "select payment_type, sum(value) from payments group by 1"}
+{"question": "What is the total freight cost?", "sql": "select sum(freight_value) from order_items"}
+{"question": "How many unique customers are there?", "sql": "select count(distinct customer_unique_id) from customers"}
+{"question": "Which product category has the most items sold?", "sql": "select p.category, count(*) from order_items i join orders o using (order_id) join products p using (product_id) where o.order_status not in ('canceled','unavailable') group by 1 order by 2 desc, 1 limit 1", "ordered": true}

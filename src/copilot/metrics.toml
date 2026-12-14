@@ -1,0 +1,26 @@
+# The semantic layer: one agreed meaning for each business term.
+
+[late_delivery_rate]
+meaning = "Share of orders with a known delivery date that arrived after the estimated day"
+sql = "avg(orders.is_late::int)"
+tables = "orders"
+
+[delivery_days]
+meaning = "Average days from purchase to delivery"
+sql = "avg(date_diff('day', orders.purchased_at, orders.delivered_at))"
+tables = "orders"
+
+[revenue]
+meaning = "Item prices excluding freight, not counting canceled or unavailable orders"
+sql = "sum(order_items.price)"
+tables = "order_items joined to orders, where orders.order_status not in ('canceled', 'unavailable')"
+
+[order_count]
+meaning = "Number of distinct orders"
+sql = "count(distinct orders.order_id)"
+tables = "orders"
+
+[review_score]
+meaning = "Average review score from 1 to 5"
+sql = "avg(reviews.score)"
+tables = "reviews"
