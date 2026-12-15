@@ -6,6 +6,7 @@ import { chooseTheme, currentTheme } from "./theme.js";
 import Admin from "./Admin.jsx";
 
 const RANK = { viewer: 0, analyst: 1, admin: 2 };
+const ROLE_NAMES = { viewer: "Viewer", analyst: "Analyst", admin: "Administrator" };
 const TABS = [
   ["dashboard", "Dashboard", "viewer"],
   ["ask", "Ask", "analyst"],
@@ -106,11 +107,31 @@ export default function App() {
           ))}
         </nav>
         <div className="side-foot">
-          <span className="who">{session.username} <em>{session.role}</em></span>
-          <button className="link" onClick={toggleTheme} aria-pressed={theme === "dark"}>
-            {theme === "dark" ? "Light Mode" : "Dark Mode"}
-          </button>
-          <button className="link" onClick={logout}>Log Out</button>
+          <div className="user-chip">
+            <span className="avatar" aria-hidden="true">{session.username.slice(0, 1).toUpperCase()}</span>
+            <span className="user-text">
+              <strong translate="no">{session.username}</strong>
+              <span className="role">{ROLE_NAMES[session.role] || session.role}</span>
+            </span>
+          </div>
+          <div className="foot-actions">
+            <button type="button" className="btn" onClick={toggleTheme} aria-pressed={theme === "dark"}>
+              <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                {theme === "dark" ? (
+                  <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>
+                ) : (
+                  <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+                )}
+              </svg>
+              {theme === "dark" ? "Light Mode" : "Dark Mode"}
+            </button>
+            <button type="button" className="btn" onClick={logout}>
+              <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
+              </svg>
+              Log Out
+            </button>
+          </div>
         </div>
       </aside>
       <main id="main" tabIndex={-1}>
