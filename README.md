@@ -1,46 +1,95 @@
 # Supply Chain Analytics Copilot
 
-Ask questions about orders and deliveries in plain English and get the SQL, the result and a simple chart.
+Ask questions about orders and deliveries in plain English. The copilot writes the SQL, runs it on a read-only
+database, and shows you the query, the numbers and a chart. Questions about policies are answered from documents,
+with citations.
 
-**Live demo:** https://supply-chain-copilot-fps9.onrender.com (free host: the first load after idle takes about a minute; login is by invitation, so ask me for an account).
+**Live demo:** https://supply-chain-copilot-fps9.onrender.com
+The free host sleeps when idle, so the first load can take about a minute. Login is by invitation: ask me for an account.
 
-**Status:** pipeline, question-to-SQL, document search (RAG), evaluation harness (56 questions), login with three
-roles, a React dashboard, Docker and CI. Measured: 50 of 56 questions correct (89%) with Gemini 3.5 Flash-Lite on
-the real data, see `eval/RESULTS.md` for the method and caveats. Not done yet: it is not deployed anywhere. It has been run on the real Olist data: 99,441 orders load,
-the quality checks pass (one warning: 8 delivered orders have no delivery date, which is in the source data), and all 56 gold
-queries return rows.
+![Dashboard in light mode](docs/dashboard-light.jpg)
 
-## How it works
+| Dark mode | Ask a question |
+|---|---|
+| ![Dashboard in dark mode](docs/dashboard-dark.jpg) | ![An answer with the SQL, a chart and a table](docs/ask.jpg) |
 
-1. `pipeline.py` loads the CSVs into DuckDB, cleans them and runs data quality checks.
-2. `metrics.toml` defines each business term once.
-3. `agent.py` asks a model for SQL and retries once if it fails.
-4. `db.py` allows one `SELECT` only, on a read-only database with file access off.
-5. `evaluate.py` compares results against the hand-written SQL in `eval/questions.jsonl`.
-6. Questions about policies go to `rag.py` instead: it splits the documents in `src/copilot/knowledge/` by heading,
-   ranks sections with BM25, and the model answers from the top 3 with citations. The documents are fictional,
-   written for this demo.
-7. `auth.py` stores users (scrypt-hashed passwords) and signs login tokens. Roles: **viewer** sees the dashboard,
-   **analyst** can also ask questions, **admin** can also manage users and read the question log.
-8. `dashboard.py` runs fixed queries for the KPI cards and charts. The React page is in `web/`.
+## Why it is built this way
 
-## Document search results
+A model that writes SQL can be wrong and still sound sure. So the design assumes it will be wrong sometimes:
 
-`python -m copilot.evaluate_docs` checks search alone on 14 questions (no model needed). Current baseline with
-keyword search: **9/14 correct at rank 1, 12/14 in the top 3**. The misses are wording mismatches, such as
-"postage" vs "shipping" and "dispute" vs "appeal". Next step: add embeddings and combine them with BM25, then
-re-measure. The documents and questions were written by the same person, so treat the numbers as a baseline, not
-a benchmark.
+- **The numbers come from the database, not the model.** The model only writes a query. You always see the SQL
+  next to the answer, so you can check it.
+- **The query is boxed in.** One `SELECT` only, on a read-only database with file access turned off.
+- **It is measured.** 56 questions with hand-written answers score the copilot on every change
+  (see [Accuracy](#accuracy)), including where it fails.
+- **Business terms are defined once.** `metrics.toml` says what "late deliveries" and "revenue" mean. The model's
+  prompt is built from it, and the dashboard queries follow the same meanings, so a number on the dashboard and the
+  same question in Ask should agree.
 
-## Data
+## What is in it
 
-[Brazilian E-Commerce Public Dataset by Olist](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce).
-Unzip the CSV files into `data/raw/`. The data is not included here; check its licence on the dataset page.
+- **Data pipeline.** Loads the raw Olist CSV files into DuckDB, cleans them and runs data quality checks.
+- **Question to SQL.** The model returns SQL and a short explanation as JSON. A bad query is retried once with the
+  error message. Replies that cannot be parsed are retried too.
+- **Document search (RAG).** Policy questions go to BM25 search over four short documents, and the model answers from
+  the top three sections with citations. The documents are fictional, written for this demo.
+- **Login and roles.** *Viewer* sees the dashboard, *analyst* can also ask questions, *admin* can also manage users
+  and read the question log. Passwords are hashed with scrypt, tokens are signed and expire after 8 hours, and
+  repeated failed logins lock a username for a minute.
+- **React dashboard.** KPI cards, a revenue line, category and state bars, and review scores. Every chart has a
+  table view for keyboard and screen-reader users. Light and dark mode, a sidebar that can auto-hide, and a layout
+  that works on phones.
+- **Deploy.** A Docker image, a Render blueprint, and GitHub Actions that run the tests and build the image.
 
-## Run
+```
+ question ──► agent.py ──► model writes SQL ──► db.py (SELECT only, read-only) ──► DuckDB
+                 │                                                                  │
+                 └─ policy question ─► rag.py (BM25 + citations)        rows ◄──────┘
+                                                                          │
+ browser (React) ◄── api.py (FastAPI, auth.py roles) ◄── rows, SQL, chart data
+```
 
-Fastest way to try it on made-up data (installs, builds, creates the database, asks you for an admin login and starts the
-server): `.\run.ps1`. Use `.\run.ps1 -Real` once the Olist CSVs are in `data\raw`. The steps it runs are below.
+| File | Job |
+|---|---|
+| `pipeline.py`, `clean.sql` | Load CSVs, clean, check data quality |
+| `metrics.toml` | One definition per business term |
+| `agent.py` | Prompt, model call, parse, retry |
+| `db.py` | Allows one `SELECT`, read-only |
+| `rag.py`, `knowledge/` | Split documents by heading, rank with BM25, cite |
+| `evaluate.py`, `evaluate_docs.py` | Score SQL accuracy and document search |
+| `auth.py` | Users, scrypt hashes, signed tokens, roles |
+| `dashboard.py` | Fixed queries behind the KPI cards and charts |
+| `api.py` | FastAPI routes |
+| `web/` | React and Vite front end, plain SVG charts |
+
+## Accuracy
+
+Execution accuracy: a question passes when the model's SQL returns the same rows as the hand-written SQL.
+Real Olist data, `gemini-3.5-flash-lite` on Google's free tier.
+
+| Run | Correct | What changed |
+|---|---|---|
+| 1 | 44 / 56 (79%) | Baseline |
+| 2 | 50 / 56 (89%) | Parser accepts escaped quotes, one retry on unreadable replies, three prompt rules |
+
+Read this number with care. I tuned the prompt after seeing run 1's failures on the same 56 questions, so 89% is
+optimistic. I wrote both the questions and the answers, and the model is not fully deterministic. A fair score needs
+questions that were never used while tuning. The misses, the two gold queries I changed and the method are in
+[`eval/RESULTS.md`](eval/RESULTS.md).
+
+Document search alone is scored on 14 questions: **9 of 14 correct at rank 1, 12 of 14 in the top 3**. The misses are
+wording mismatches such as "postage" and "shipping". The next step is embeddings combined with BM25.
+
+## Run it
+
+The quickest way is one command. It installs, builds, creates a database from made-up data, asks you for an admin
+login and starts the server:
+
+```powershell
+.\run.ps1
+```
+
+Use `.\run.ps1 -Real` once the real data is in `data\raw` (see [Data](#data)). The same steps by hand:
 
 ```powershell
 python -m venv .venv
@@ -48,35 +97,28 @@ python -m venv .venv
 pip install -e ".[dev]"
 pytest
 cd web; npm install; npm run build; cd ..
-```
 
-Build the database, from the real data in `data/raw` or from made-up data:
+python -m copilot.pipeline                 # real data in data/raw
+# or: python scripts/make_sample_data.py; python -m copilot.pipeline --raw data/sample
 
-```powershell
-python -m copilot.pipeline
-# or
-python scripts/make_sample_data.py
-python -m copilot.pipeline --raw data/sample
-```
-
-Put the model settings in a `.env` file (copy `.env.example`; it is git-ignored), or set them in the shell. Create the first
-admin (it asks for the password), then start the app:
-
-```powershell
-python -m copilot.auth add admin admin
-$env:COPILOT_SECRET = "<a long random string>"
-$env:LLM_BASE_URL = "<endpoint ending in /v1>"
-$env:LLM_MODEL = "<model name>"
-$env:LLM_API_KEY = "<your key, if the endpoint needs one>"
+python -m copilot.auth add admin admin     # asks for the password
 uvicorn copilot.api:app
 ```
 
-Open http://127.0.0.1:8000. Without `COPILOT_SECRET`, everyone is logged out when the server restarts. Log in as
-the admin and add analysts and viewers on the Admin tab. The dashboard works without a model; Ask needs one.
+Open http://127.0.0.1:8000. The dashboard works without a model. Ask needs one: copy `.env.example` to `.env` and
+fill in `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY`. Any OpenAI-compatible endpoint works, and Google AI Studio has
+a free tier. Set `COPILOT_SECRET` to a long random string, or everyone is logged out whenever the server restarts.
 
-Measure SQL accuracy with `python -m copilot.evaluate`. For frontend work, `npm run dev` in `web/` proxies to the API.
+Measure accuracy with `python -m copilot.evaluate`. For front-end work, `npm run dev` in `web/` proxies to the API.
 
-## Docker
+## Data
+
+[Brazilian E-Commerce Public Dataset by Olist](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce): 99,441
+orders from 2016 to 2018, in Brazilian reais (shown as R$). Download it from Kaggle and unzip the CSV files into
+`data/raw/`. It is not stored in git. A cleaned 19 MB copy (`deploy/olist.duckdb`) ships with the Docker image; see
+`deploy/NOTICE.md`.
+
+## Docker and deploy
 
 ```powershell
 docker build -t supply-chain-copilot .
@@ -84,28 +126,25 @@ docker run -p 8000:8000 -v ${PWD}/data:/app/data -e COPILOT_SECRET=<random> -e C
   -e COPILOT_ADMIN_PASSWORD=<8+ characters> -e LLM_BASE_URL=... -e LLM_MODEL=... -e LLM_API_KEY=... supply-chain-copilot
 ```
 
-`COPILOT_ADMIN_USER` and `COPILOT_ADMIN_PASSWORD` create the first admin only when there are no users yet. The
-image has not been built on my machine (no Docker installed); CI builds it on every push.
+`COPILOT_ADMIN_USER` and `COPILOT_ADMIN_PASSWORD` create the first admin only when there are no users yet. CI builds
+the image on every push; I have not built it locally.
 
-## Deploying (Render, free)
+**Render (free):** push to GitHub, choose New, then Blueprint, and pick the repository (`render.yaml` describes the
+service). Enter `COPILOT_ADMIN_PASSWORD` and `LLM_API_KEY` when asked. Other hosts that run a container work with the
+same variables; the port comes from `PORT`.
 
-`render.yaml` describes the service. The image includes a 19 MB cleaned copy of the data (`deploy/olist.duckdb`, see
-`deploy/NOTICE.md` for the licence and credit).
-
-1. Push the repository to GitHub.
-2. On render.com choose New, then Blueprint, and pick the repository.
-3. When asked, enter `COPILOT_ADMIN_PASSWORD` (8+ characters) and `LLM_API_KEY`.
-
-The free plan sleeps after 15 minutes without traffic and takes about a minute to wake, and its disk is wiped on every
-restart. The admin account is recreated from the environment on each start; other users and the question log are lost.
-Other hosts that run a container work too: set the same variables and expose the port in `PORT`.
+On the free plan the service sleeps after 15 minutes idle, its disk is wiped on restart, and it does not redeploy on
+push when the repository was added by URL. Each restart recreates the admin from the environment and loses other
+users and the question log.
 
 ## Limits
 
-- Logins are rate limited per username in memory, so the limit resets on restart and is per server process.
-- The model sees the schema and your question, and its SQL runs read-only, but a wrong answer can still look
-  convincing. Check the SQL shown with each answer.
+- Logins are rate limited per username in memory, so the limit resets on restart and applies per process.
+- The SQL runs read-only, but a wrong answer can still look convincing. Check the SQL shown with each answer.
+- The model sees the schema and your question, not the data. Each question is sent to the model provider you configure.
+- Accuracy is one run per row on a single author's question set; see [Accuracy](#accuracy).
 
 ## Credits
 
-Data: [Olist Brazilian E-Commerce Public Dataset](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce), CC BY-NC-SA 4.0.
+Data: [Olist Brazilian E-Commerce Public Dataset](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce)
+by Olist and André Sionek, CC BY-NC-SA 4.0. This project is for learning and portfolio use, not commercial use.
