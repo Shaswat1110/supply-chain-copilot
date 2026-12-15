@@ -1,14 +1,36 @@
 import React from "react";
 
-const money = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+const full = new Intl.NumberFormat("en", { maximumFractionDigits: 2 });
+const percent = new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 1 });
+const one = new Intl.NumberFormat("en", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
 
-export function format(value, kind) {
+// Olist prices are Brazilian reais. `exact` is for tables, where the digits matter.
+export function format(value, kind, exact = false) {
   if (value === null || value === undefined) return "n/a";
   const n = Number(value);
-  if (kind === "percent") return `${(n * 100).toFixed(1)}%`;
-  if (kind === "money") return money.format(n);
-  if (kind === "one") return n.toFixed(1);
-  return n.toLocaleString("en");
+  if (kind === "percent") return percent.format(n);
+  if (kind === "money") return `R$ ${(exact ? full : compact).format(n)}`;
+  if (kind === "one") return one.format(n);
+  return full.format(n);
+}
+
+// Every chart has a table twin, for screen readers and for reading exact values.
+export function DataTable({ rows, columns }) {
+  return (
+    <div className="table-wrap">
+      <table className="nums">
+        <thead><tr>{columns.map(([, title]) => <th key={title}>{title}</th>)}</tr></thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i}>{columns.map(([key, title, kind]) => (
+              <td key={title}>{kind ? format(r[key], kind, true) : r[key]}</td>
+            ))}</tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 // Horizontal bars: good for names of different length, such as states and categories.
@@ -19,7 +41,7 @@ export function BarChart({ rows, label, value, kind }) {
     <div className="bars" role="img" aria-label={`Bar chart of ${value} by ${label}`}>
       {rows.map((r) => (
         <div className="bar-row" key={r[label]}>
-          <span className="bar-label">{r[label]}</span>
+          <span className="bar-label" title={r[label]}>{r[label]}</span>
           <span className="bar-track">
             <span className="bar-fill" style={{ width: `${(Number(r[value]) / largest) * 100}%` }} />
           </span>
@@ -33,7 +55,7 @@ export function BarChart({ rows, label, value, kind }) {
 // A line over time. Plain SVG keeps the page free of a chart library.
 export function LineChart({ rows, label, value, kind }) {
   if (rows.length < 2) return <p className="muted">Not enough months to draw a line.</p>;
-  const W = 560, H = 200, pad = { l: 44, r: 12, t: 12, b: 26 };
+  const W = 560, H = 200, pad = { l: 44, r: 52, t: 12, b: 26 };
   const values = rows.map((r) => Number(r[value]));
   const top = Math.max(...values) * 1.05 || 1;
   const x = (i) => pad.l + (i / (rows.length - 1)) * (W - pad.l - pad.r);
@@ -55,6 +77,9 @@ export function LineChart({ rows, label, value, kind }) {
           <title>{`${rows[i][label]}: ${format(v, kind)}`}</title>
         </circle>
       ))}
+      <text x={x(rows.length - 1) + 8} y={y(values[values.length - 1]) + 4} className="end-label">
+        {format(values[values.length - 1], kind)}
+      </text>
       {rows.map((r, i) =>
         i % every === 0 ? (
           <text key={i} x={x(i)} y={H - 8} textAnchor="middle" className="tick">{r[label]}</text>

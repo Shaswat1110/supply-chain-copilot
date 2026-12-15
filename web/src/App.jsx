@@ -1,12 +1,21 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { api, getSession, saveSession } from "./api.js";
 import Dashboard from "./Dashboard.jsx";
 import Ask from "./Ask.jsx";
 import Admin from "./Admin.jsx";
 
 const RANK = { viewer: 0, analyst: 1, admin: 2 };
+const TABS = [
+  ["dashboard", "Dashboard", "viewer"],
+  ["ask", "Ask", "analyst"],
+  ["admin", "Admin", "admin"],
+];
 
-function Login({ onLogin }) {
+function tabFromHash() {
+  return window.location.hash.slice(1) || "dashboard";
+}
+
+function Login({ onLogin, notice }) {
   const [form, setForm] = useState({ username: "", password: "" });
   const [error, setError] = useState("");
 
@@ -24,58 +33,74 @@ function Login({ onLogin }) {
     <form className="login panel" onSubmit={submit}>
       <h1>Supply Chain Copilot</h1>
       <label>Username
-        <input value={form.username} autoComplete="username"
+        <input name="username" value={form.username} autoComplete="username" spellCheck={false} required
           onChange={(e) => setForm({ ...form, username: e.target.value })} />
       </label>
       <label>Password
-        <input type="password" value={form.password} autoComplete="current-password"
+        <input name="password" type="password" value={form.password} autoComplete="current-password" required
           onChange={(e) => setForm({ ...form, password: e.target.value })} />
       </label>
+      {notice && <p className="muted" role="status">{notice}</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      <button>Log in</button>
+      <button>Log In</button>
     </form>
   );
 }
 
 export default function App() {
   const [session, setSession] = useState(getSession());
-  const [tab, setTab] = useState("dashboard");
+  const [tab, setTab] = useState(tabFromHash());
+  const [notice, setNotice] = useState("");
+
+  // The tab lives in the URL, so reloads and shared links open the same page.
+  useEffect(() => {
+    const onHash = () => setTab(tabFromHash());
+    const onEnded = () => {
+      setSession(null);
+      setNotice("Your session ended. Log in again to continue.");
+    };
+    window.addEventListener("hashchange", onHash);
+    window.addEventListener("session-ended", onEnded);
+    return () => {
+      window.removeEventListener("hashchange", onHash);
+      window.removeEventListener("session-ended", onEnded);
+    };
+  }, []);
 
   function login(next) {
     saveSession(next);
     setSession(next);
-    setTab("dashboard");
+    setNotice("");
   }
   function logout() {
     saveSession(null);
     setSession(null);
   }
 
-  if (!session) return <Login onLogin={login} />;
-  const tabs = [
-    ["dashboard", "Dashboard", "viewer"],
-    ["ask", "Ask", "analyst"],
-    ["admin", "Admin", "admin"],
-  ].filter(([, , role]) => RANK[session.role] >= RANK[role]);
+  if (!session) return <Login onLogin={login} notice={notice} />;
+  const tabs = TABS.filter(([, , role]) => RANK[session.role] >= RANK[role]);
+  const current = tabs.some(([id]) => id === tab) ? tab : "dashboard";
 
   return (
     <div className="shell">
+      <a className="skip" href="#main">Skip to Content</a>
       <header>
-        <strong>Supply Chain Copilot</strong>
-        <nav>
+        <h1 className="brand">Supply Chain Copilot</h1>
+        <nav aria-label="Main">
           {tabs.map(([id, title]) => (
-            <button key={id} className={tab === id ? "tab active" : "tab"} onClick={() => setTab(id)}>
+            <a key={id} href={`#${id}`} className={current === id ? "tab active" : "tab"}
+              aria-current={current === id ? "page" : undefined}>
               {title}
-            </button>
+            </a>
           ))}
         </nav>
         <span className="who">{session.username} ({session.role})</span>
-        <button className="link" onClick={logout}>Log out</button>
+        <button className="link" onClick={logout}>Log Out</button>
       </header>
-      <main>
-        {tab === "dashboard" && <Dashboard />}
-        {tab === "ask" && <Ask />}
-        {tab === "admin" && <Admin me={session} />}
+      <main id="main" tabIndex={-1}>
+        {current === "dashboard" && <Dashboard />}
+        {current === "ask" && <Ask />}
+        {current === "admin" && <Admin me={session} />}
       </main>
     </div>
   );

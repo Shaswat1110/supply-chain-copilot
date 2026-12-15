@@ -37,11 +37,13 @@ export default function Ask() {
         <input
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
-          placeholder="Ask about orders, delivery, sellers or policies"
+          placeholder="e.g. Which 5 states have the most late orders…"
           maxLength={500}
+          name="question"
+          autoComplete="off"
           aria-label="Question"
         />
-        <button disabled={busy || question.trim().length < 3}>{busy ? "Thinking…" : "Ask"}</button>
+        <button disabled={busy || question.trim().length < 3}>{busy ? "Writing SQL and running it…" : "Ask"}</button>
       </form>
       <p className="muted">
         Try:{" "}
@@ -50,11 +52,12 @@ export default function Ask() {
         ))}
       </p>
       {error && <p className="error" role="alert">{error}</p>}
+      <div aria-live="polite">
       {result && (
         <div className="panel">
           {result.answer && <p className="answer">{result.answer}</p>}
           {result.explanation && <p>{result.explanation}</p>}
-          {result.error && <p className="error">The query failed: {result.error}</p>}
+          {result.error && <p className="error">The query failed: {result.error}. Try rephrasing the question with the table or measure you mean.</p>}
           {result.sql && <pre>{result.sql}</pre>}
           {twoColumns && (
             <BarChart
@@ -85,6 +88,7 @@ export default function Ask() {
           )}
         </div>
       )}
+      </div>
     </>
   );
 }

@@ -31,6 +31,10 @@ export async function api(path, { method = "GET", body } = {}) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await response.json().catch(() => ({}));
+  if (response.status === 401 && session) {
+    saveSession(null);
+    window.dispatchEvent(new Event("session-ended"));
+  }
   if (!response.ok) {
     const detail = Array.isArray(data.detail) ? "Check the values you entered" : data.detail;
     throw new ApiError(detail || `Request failed (${response.status})`, response.status);

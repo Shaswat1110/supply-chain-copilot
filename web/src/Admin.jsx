@@ -33,6 +33,7 @@ export default function Admin({ me }) {
   }
 
   async function remove(username) {
+    if (!window.confirm(`Delete ${username}? They lose access immediately.`)) return;
     setError("");
     try {
       await api(`/api/users/${encodeURIComponent(username)}`, { method: "DELETE" });
@@ -62,16 +63,16 @@ export default function Admin({ me }) {
           </tbody>
         </table>
         <form onSubmit={add} className="inline-form">
-          <input placeholder="Username" value={form.username} aria-label="Username"
+          <input name="new-username" placeholder="Username" value={form.username} aria-label="Username" autoComplete="off" spellCheck={false}
             onChange={(e) => setForm({ ...form, username: e.target.value })} />
-          <input type="password" placeholder="Password (8+ characters)" value={form.password}
+          <input name="new-password" type="password" placeholder="8+ characters…" value={form.password}
             aria-label="Password" autoComplete="new-password"
             onChange={(e) => setForm({ ...form, password: e.target.value })} />
           <select value={form.role} aria-label="Role"
             onChange={(e) => setForm({ ...form, role: e.target.value })}>
             {roles.map((r) => <option key={r}>{r}</option>)}
           </select>
-          <button>Add user</button>
+          <button>Add User</button>
         </form>
       </div>
       <div className="panel">

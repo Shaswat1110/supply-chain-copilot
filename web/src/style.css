@@ -49,3 +49,27 @@ th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--lin
 .error { color: var(--error); }
 .answer { font-size: 17px; font-weight: 550; }
 @media (max-width: 520px) { .grid2 { grid-template-columns: 1fr; } }
+
+/* Review fixes: focus, contrast, numbers, links-as-tabs, motion. */
+:root { --control-line: #7b8596; color-scheme: light; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+button, a, input, select { touch-action: manipulation; }
+input, select { border-color: var(--control-line); }
+:focus-visible { outline: 3px solid #0b57d0; outline-offset: 2px; }
+.skip { position: absolute; left: -9999px; background: #fff; padding: 8px 12px; z-index: 10; }
+.skip:focus { left: 8px; top: 8px; }
+.brand { font-size: 16px; margin: 0; }
+.tab { text-decoration: none; color: inherit; display: inline-block; }
+.tab:hover { background: #f0f3f7; }
+.tab.active:hover { background: #dbe7fd; }
+button.link:hover { text-decoration: underline; }
+form button:not(.link):hover, .login button:hover { background: #1558c0; }
+.panel-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.panel h2, .panel h3 { text-wrap: balance; }
+.nums td:not(:first-child), .bar-value, .tick, .end-label { font-variant-numeric: tabular-nums; }
+.nums td:not(:first-child), .nums th:not(:first-child) { text-align: right; }
+.end-label { fill: var(--text); font-size: 11px; font-weight: 600; }
+.muted { color: #596273; }
+main:focus { outline: none; }
+.bar-label { min-width: 0; }
