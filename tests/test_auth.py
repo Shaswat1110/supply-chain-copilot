@@ -1,0 +1,141 @@
+
+import pytest
+from fastapi.testclient import TestClient
+from test_agent import db, fake_llm  # noqa: F401  (db is a fixture)
+
+from copilot.api import create_app
+from copilot.auth import Auth, AuthError
+
+
+@pytest.fixture
+def auth(tmp_path):
+    a = Auth(tmp_path / "users.db", secret="test-secret")
+    a.add_user("alice", "alice-password", "admin")
+    a.add_user("bob", "bob-password", "analyst")
+    a.add_user("vera", "vera-password", "viewer")
+    return a
+
+
+def client_for(db, auth, *sqls):
+    return TestClient(create_app(db, fake_llm(*sqls), auth))
+
+
+def header(client, username, password):
+    token = client.post("/api/login", json={"username": username, "password": password}).json()["token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_password_rules(auth):
+    with pytest.raises(ValueError, match="at least"):
+        auth.add_user("carol", "short", "viewer")
+    with pytest.raises(ValueError, match="taken"):
+        auth.add_user("alice", "another-password", "viewer")
+    with pytest.raises(ValueError, match="Role"):
+        auth.add_user("carol", "carol-password", "boss")
+
+
+def test_passwords_are_not_stored_in_plain_text(auth):
+    import sqlite3
+    stored = sqlite3.connect(auth.path).execute("select password_hash from users").fetchall()
+    assert all("password" not in row[0] for row in stored)
+
+
+def test_bad_login_and_lockout(auth):
+    with pytest.raises(AuthError, match="Wrong"):
+        auth.login("alice", "nope")
+    with pytest.raises(AuthError, match="Wrong"):
+        auth.login("nobody", "nope")
+    for _ in range(4):
+        with pytest.raises(AuthError):
+            auth.login("alice", "nope")
+    with pytest.raises(AuthError, match="Too many"):
+        auth.login("alice", "alice-password")
+
+
+def test_tokens_cannot_be_forged_or_reused_after_expiry(auth):
+    token = auth.make_token("alice", "admin")
+    payload, signature = token.split(".")
+    with pytest.raises(AuthError):
+        auth.read_token(f"{payload}.{'0' * len(signature)}")
+    with pytest.raises(AuthError):
+        auth.read_token("garbage")
+    with pytest.raises(AuthError, match="expired"):
+        auth.read_token(auth.make_token("alice", "admin", lifetime=-1))
+    other = Auth(auth.path, secret="different-secret")
+    with pytest.raises(AuthError):
+        other.read_token(token)
+
+
+def test_protected_routes_need_login(db, auth):
+    client = client_for(db, auth)
+    assert client.get("/api/dashboard").status_code == 401
+    assert client.post("/api/ask", json={"question": "how many orders"}).status_code == 401
+    assert client.get("/api/me", headers={"Authorization": "Bearer junk"}).status_code == 401
+
+
+def test_roles_limit_what_each_user_can_do(db, auth):
+    client = client_for(db, auth, "select 1")
+    viewer, analyst, admin = (header(client, "vera", "vera-password"),
+                              header(client, "bob", "bob-password"),
+                              header(client, "alice", "alice-password"))
+    assert client.get("/api/dashboard", headers=viewer).status_code == 200
+    assert client.post("/api/ask", json={"question": "how many orders"}, headers=viewer).status_code == 403
+    assert client.get("/api/users", headers=analyst).status_code == 403
+    assert client.get("/api/log", headers=analyst).status_code == 403
+    assert client.get("/api/users", headers=admin).status_code == 200
+
+
+def test_ask_is_logged_for_admins(db, auth):
+    client = client_for(db, auth, "select count(*) as n from orders")
+    analyst = header(client, "bob", "bob-password")
+    body = client.post("/api/ask", json={"question": "how many orders"}, headers=analyst).json()
+    assert body["columns"] == ["n"] and body["rows"] == [[500]]
+    assert client.post("/api/ask", json={"question": ""}, headers=analyst).status_code == 422
+    entries = client.get("/api/log", headers=header(client, "alice", "alice-password")).json()["entries"]
+    assert [(e["username"], e["question"]) for e in entries] == [("bob", "how many orders")]
+
+
+def test_dashboard_numbers(db, auth):
+    client = client_for(db, auth)
+    data = client.get("/api/dashboard", headers=header(client, "vera", "vera-password")).json()
+    assert data["kpis"]["orders"] == 500
+    assert 0 <= data["kpis"]["late_delivery_rate"] <= 1
+    assert sum(r["reviews"] for r in data["review_scores"]) == 500
+    assert data["monthly_revenue"] and data["top_categories"]
+
+
+def test_admin_manages_users(db, auth):
+    client = client_for(db, auth)
+    admin = header(client, "alice", "alice-password")
+    assert client.post("/api/users", json={"username": "dave", "password": "dave-password",
+                                           "role": "viewer"}, headers=admin).status_code == 201
+    assert client.post("/api/users", json={"username": "dave", "password": "dave-password",
+                                           "role": "viewer"}, headers=admin).status_code == 422
+    assert client.delete("/api/users/alice", headers=admin).status_code == 422
+    assert client.delete("/api/users/dave", headers=admin).status_code == 200
+    assert client.delete("/api/users/dave", headers=admin).status_code == 404
+
+
+def test_deleted_user_loses_access_at_once(db, auth):
+    client = client_for(db, auth)
+    viewer = header(client, "vera", "vera-password")
+    auth.delete_user("vera")
+    assert client.get("/api/dashboard", headers=viewer).status_code == 401
+
+
+def test_first_admin_comes_from_environment(db, tmp_path, monkeypatch):
+    monkeypatch.setenv("COPILOT_ADMIN_USER", "root")
+    monkeypatch.setenv("COPILOT_ADMIN_PASSWORD", "root-password")
+    client = TestClient(create_app(db, fake_llm(), Auth(tmp_path / "fresh.db", "s")))
+    assert client.post("/api/login", json={"username": "root", "password": "root-password"}).json()["role"] == "admin"
+
+
+def test_page_explains_when_frontend_is_missing(db, auth):
+    assert client_for(db, auth).get("/").status_code == 200
+
+
+def test_missing_database_is_reported(tmp_path, auth):
+    client = TestClient(create_app(tmp_path / "none.duckdb", fake_llm(), auth))
+    assert client.get("/api/dashboard", headers=header(client, "vera", "vera-password")).status_code == 503
+
+

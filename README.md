@@ -2,8 +2,9 @@
 
 Ask questions about orders and deliveries in plain English and get the SQL, the result and a simple chart.
 
-**Status:** pipeline, question-to-SQL, document search (RAG), evaluation harness, API and a basic page. Not built
-yet: login and roles, deployment. No accuracy has been measured with a real model yet.
+**Status:** pipeline, question-to-SQL, document search (RAG), evaluation harness (56 questions), login with three
+roles, a React dashboard, Docker and CI. Not done yet: no accuracy has been measured with a real model, it has not
+run on the real Olist data, and it is not deployed anywhere.
 
 ## How it works
 
@@ -15,6 +16,9 @@ yet: login and roles, deployment. No accuracy has been measured with a real mode
 6. Questions about policies go to `rag.py` instead: it splits the documents in `src/copilot/knowledge/` by heading,
    ranks sections with BM25, and the model answers from the top 3 with citations. The documents are fictional,
    written for this demo.
+7. `auth.py` stores users (scrypt-hashed passwords) and signs login tokens. Roles: **viewer** sees the dashboard,
+   **analyst** can also ask questions, **admin** can also manage users and read the question log.
+8. `dashboard.py` runs fixed queries for the KPI cards and charts. The React page is in `web/`.
 
 ## Document search results
 
@@ -35,23 +39,54 @@ Unzip the CSV files into `data/raw/`. The data is not included here; check its l
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
-python -m copilot.pipeline
 pytest
+cd web; npm install; npm run build; cd ..
 ```
 
-Without the dataset, try it on made-up data:
+Build the database, from the real data in `data/raw` or from made-up data:
 
 ```powershell
+python -m copilot.pipeline
+# or
 python scripts/make_sample_data.py
 python -m copilot.pipeline --raw data/sample
 ```
 
-Choose any OpenAI-compatible model endpoint, then start the app or the evaluation:
+Create the first admin (it asks for the password), then start the app:
 
 ```powershell
+python -m copilot.auth add admin admin
+$env:COPILOT_SECRET = "<a long random string>"
 $env:LLM_BASE_URL = "<endpoint ending in /v1>"
 $env:LLM_MODEL = "<model name>"
 $env:LLM_API_KEY = "<your key, if the endpoint needs one>"
 uvicorn copilot.api:app
-python -m copilot.evaluate
 ```
+
+Open http://127.0.0.1:8000. Without `COPILOT_SECRET`, everyone is logged out when the server restarts. Log in as
+the admin and add analysts and viewers on the Admin tab. The dashboard works without a model; Ask needs one.
+
+Measure SQL accuracy with `python -m copilot.evaluate`. For frontend work, `npm run dev` in `web/` proxies to the API.
+
+## Docker
+
+```powershell
+docker build -t supply-chain-copilot .
+docker run -p 8000:8000 -v ${PWD}/data:/app/data -e COPILOT_SECRET=<random> -e COPILOT_ADMIN_USER=admin `
+  -e COPILOT_ADMIN_PASSWORD=<8+ characters> -e LLM_BASE_URL=... -e LLM_MODEL=... -e LLM_API_KEY=... supply-chain-copilot
+```
+
+`COPILOT_ADMIN_USER` and `COPILOT_ADMIN_PASSWORD` create the first admin only when there are no users yet. The
+image has not been built on my machine (no Docker installed); CI builds it on every push.
+
+## Deploying
+
+Any host that runs a container and keeps a disk works (Render, Fly.io, Railway). Put the built `olist.duckdb` on
+the persistent disk at `/app/data`, set the environment variables above, and expose port 8000. Use HTTPS in front,
+since logins send passwords.
+
+## Limits
+
+- Logins are rate limited per username in memory, so the limit resets on restart and is per server process.
+- The model sees the schema and your question, and its SQL runs read-only, but a wrong answer can still look
+  convincing. Check the SQL shown with each answer.

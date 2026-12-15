@@ -18,3 +18,39 @@
 {"question": "What is the total freight cost?", "sql": "select sum(freight_value) from order_items"}
 {"question": "How many unique customers are there?", "sql": "select count(distinct customer_unique_id) from customers"}
 {"question": "Which product category has the most items sold?", "sql": "select p.category, count(*) from order_items i join orders o using (order_id) join products p using (product_id) where o.order_status not in ('canceled','unavailable') group by 1 order by 2 desc, 1 limit 1", "ordered": true}
+{"question": "How many orders were shipped but not yet delivered?", "sql": "select count(*) from orders where order_status='shipped'"}
+{"question": "What share of orders were canceled?", "sql": "select avg((order_status='canceled')::int) from orders"}
+{"question": "What is the average order item price?", "sql": "select avg(price) from order_items"}
+{"question": "What is the average freight cost per item?", "sql": "select avg(freight_value) from order_items"}
+{"question": "How many order items were sold in total?", "sql": "select count(*) from order_items"}
+{"question": "How many distinct products have been sold?", "sql": "select count(distinct product_id) from order_items"}
+{"question": "How many distinct sellers have made a sale?", "sql": "select count(distinct seller_id) from order_items"}
+{"question": "How many customers are in each state?", "sql": "select state, count(*) from customers group by 1"}
+{"question": "Which 3 states have the most customers?", "sql": "select state, count(*) from customers group by 1 order by 2 desc, 1 limit 3", "ordered": true}
+{"question": "What is the revenue for each seller state?", "sql": "select s.state, sum(i.price) from order_items i join orders o using (order_id) join sellers s using (seller_id) where o.order_status not in ('canceled','unavailable') group by 1"}
+{"question": "What is the revenue for each customer state?", "sql": "select c.state, sum(i.price) from order_items i join orders o using (order_id) join customers c using (customer_id) where o.order_status not in ('canceled','unavailable') group by 1"}
+{"question": "What was revenue in each month?", "sql": "select date_trunc('month',o.purchased_at) m, sum(i.price) from order_items i join orders o using (order_id) where o.order_status not in ('canceled','unavailable') group by 1 order by 1", "ordered": true}
+{"question": "Which month had the highest revenue?", "sql": "select date_trunc('month',o.purchased_at) m, sum(i.price) from order_items i join orders o using (order_id) where o.order_status not in ('canceled','unavailable') group by 1 order by 2 desc, 1 limit 1", "ordered": true}
+{"question": "What is the average order value, using item prices only?", "sql": "select sum(i.price) / count(distinct o.order_id) from order_items i join orders o using (order_id) where o.order_status not in ('canceled','unavailable')"}
+{"question": "What is the late delivery rate for each month of purchase?", "sql": "select date_trunc('month',purchased_at) m, avg(is_late::int) from orders group by 1 order by 1", "ordered": true}
+{"question": "What is the average delivery time in days for each customer state?", "sql": "select c.state, avg(date_diff('day',o.purchased_at,o.delivered_at)) from orders o join customers c using (customer_id) group by 1"}
+{"question": "Which 3 states have the slowest average delivery?", "sql": "select c.state, avg(date_diff('day',o.purchased_at,o.delivered_at)) a from orders o join customers c using (customer_id) group by 1 order by 2 desc, 1 limit 3", "ordered": true}
+{"question": "Which 5 product categories have the highest late delivery rate?", "sql": "select p.category, avg(o.is_late::int) from order_items i join orders o using (order_id) join products p using (product_id) group by 1 order by 2 desc, 1 limit 5", "ordered": true}
+{"question": "What is the late delivery rate for each seller state?", "sql": "select s.state, avg(o.is_late::int) from order_items i join orders o using (order_id) join sellers s using (seller_id) group by 1"}
+{"question": "How many reviews gave each score?", "sql": "select score, count(*) from reviews group by 1"}
+{"question": "How many orders got a 1 star review?", "sql": "select count(*) from reviews where score = 1"}
+{"question": "What share of reviews are 4 or 5 stars?", "sql": "select avg((score >= 4)::int) from reviews"}
+{"question": "What is the average review score for each product category?", "sql": "select p.category, avg(r.score) from order_items i join reviews r using (order_id) join products p using (product_id) group by 1"}
+{"question": "Which 5 sellers have the lowest average review score?", "sql": "select i.seller_id, avg(r.score) from order_items i join reviews r using (order_id) group by 1 order by 2, 1 limit 5", "ordered": true}
+{"question": "What is the average review score for each customer state?", "sql": "select c.state, avg(r.score) from orders o join reviews r using (order_id) join customers c using (customer_id) group by 1"}
+{"question": "How many payments were made with each payment type?", "sql": "select payment_type, count(*) from payments group by 1"}
+{"question": "What is the average payment value?", "sql": "select avg(value) from payments"}
+{"question": "How many orders were purchased in the first quarter of 2018?", "sql": "select count(*) from orders where purchased_at >= date '2018-01-01' and purchased_at < date '2018-04-01'"}
+{"question": "How many orders were delivered on time?", "sql": "select count(*) from orders where is_late = false"}
+{"question": "Which 5 product categories have the highest revenue?", "sql": "select p.category, sum(i.price) from order_items i join orders o using (order_id) join products p using (product_id) where o.order_status not in ('canceled','unavailable') group by 1 order by 2 desc, 1 limit 5", "ordered": true}
+{"question": "How many orders contain more than one item?", "sql": "select count(*) from (select order_id from order_items group by 1 having count(*) > 1)"}
+{"question": "What is the average number of items per order?", "sql": "select count(*)::double / count(distinct order_id) from order_items"}
+{"question": "How many sellers have sold more than 20 items?", "sql": "select count(*) from (select seller_id from order_items group by 1 having count(*) > 20)"}
+{"question": "Which seller has sold the most items?", "sql": "select seller_id, count(*) from order_items group by 1 order by 2 desc, 1 limit 1", "ordered": true}
+{"question": "How much of total payment value is freight?", "sql": "select sum(freight_value) / (select sum(value) from payments) from order_items"}
+{"question": "Which customer state spends the most on freight?", "sql": "select c.state, sum(i.freight_value) from order_items i join orders o using (order_id) join customers c using (customer_id) group by 1 order by 2 desc, 1 limit 1", "ordered": true}

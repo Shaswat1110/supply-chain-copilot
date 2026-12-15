@@ -2,3 +2,6 @@
 data
 .git
 .env
+web/node_modules
+src/copilot/static
+__pycache__

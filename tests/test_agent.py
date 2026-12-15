@@ -62,11 +62,3 @@ def test_scorer(db):
     questions = load_questions()[:2]
     right_then_wrong = fake_llm(questions[0]["sql"], "select -1")
     assert [r["passed"] for r in evaluate(db, right_then_wrong, questions)] == [True, False]
-
-
-def test_api(db):
-    client = TestClient(create_app(db, fake_llm("select count(*) as n from orders")))
-    assert client.get("/").status_code == 200
-    body = client.post("/ask", json={"question": "how many orders"}).json()
-    assert body["columns"] == ["n"] and body["rows"] == [[500]]
-    assert client.post("/ask", json={"question": ""}).status_code == 422

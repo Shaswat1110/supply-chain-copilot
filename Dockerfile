@@ -1,8 +1,17 @@
+FROM node:22-slim AS web
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
+COPY web ./
+RUN npm run build -- --outDir /static --emptyOutDir
+
 FROM python:3.11-slim
 WORKDIR /app
 COPY pyproject.toml ./
 COPY src ./src
+COPY --from=web /static ./src/copilot/static
 RUN pip install --no-cache-dir .
-# Mount the built database at /app/data.
+# The database and users live in /app/data: mount a volume there.
+# Set COPILOT_SECRET, COPILOT_ADMIN_USER, COPILOT_ADMIN_PASSWORD and the LLM_* variables at run time.
 EXPOSE 8000
 CMD ["uvicorn", "copilot.api:app", "--host", "0.0.0.0", "--port", "8000"]

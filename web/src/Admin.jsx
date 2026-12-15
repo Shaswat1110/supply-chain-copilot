@@ -1,0 +1,99 @@
+import React, { useEffect, useState } from "react";
+import { api } from "./api.js";
+
+export default function Admin({ me }) {
+  const [users, setUsers] = useState([]);
+  const [roles, setRoles] = useState([]);
+  const [entries, setEntries] = useState([]);
+  const [form, setForm] = useState({ username: "", password: "", role: "viewer" });
+  const [error, setError] = useState("");
+
+  async function load() {
+    try {
+      const [u, l] = await Promise.all([api("/api/users"), api("/api/log")]);
+      setUsers(u.users);
+      setRoles(u.roles);
+      setEntries(l.entries);
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+  useEffect(() => { load(); }, []);
+
+  async function add(event) {
+    event.preventDefault();
+    setError("");
+    try {
+      await api("/api/users", { method: "POST", body: form });
+      setForm({ username: "", password: "", role: "viewer" });
+      load();
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  async function remove(username) {
+    setError("");
+    try {
+      await api(`/api/users/${encodeURIComponent(username)}`, { method: "DELETE" });
+      load();
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  return (
+    <>
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="panel">
+        <h2>Users</h2>
+        <table>
+          <thead><tr><th>Username</th><th>Role</th><th /></tr></thead>
+          <tbody>
+            {users.map((u) => (
+              <tr key={u.username}>
+                <td>{u.username}</td>
+                <td>{u.role}</td>
+                <td>{u.username !== me.username && (
+                  <button className="link" onClick={() => remove(u.username)}>Delete</button>
+                )}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <form onSubmit={add} className="inline-form">
+          <input placeholder="Username" value={form.username} aria-label="Username"
+            onChange={(e) => setForm({ ...form, username: e.target.value })} />
+          <input type="password" placeholder="Password (8+ characters)" value={form.password}
+            aria-label="Password" autoComplete="new-password"
+            onChange={(e) => setForm({ ...form, password: e.target.value })} />
+          <select value={form.role} aria-label="Role"
+            onChange={(e) => setForm({ ...form, role: e.target.value })}>
+            {roles.map((r) => <option key={r}>{r}</option>)}
+          </select>
+          <button>Add user</button>
+        </form>
+      </div>
+      <div className="panel">
+        <h2>Recent questions</h2>
+        {entries.length === 0 ? <p className="muted">Nothing asked yet.</p> : (
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>When</th><th>User</th><th>Question</th><th>Result</th></tr></thead>
+              <tbody>
+                {entries.map((e, i) => (
+                  <tr key={i}>
+                    <td>{new Date(e.at * 1000).toLocaleString()}</td>
+                    <td>{e.username}</td>
+                    <td>{e.question}</td>
+                    <td>{e.error ? "failed" : "ok"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
