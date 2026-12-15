@@ -92,7 +92,7 @@ def test_ask_is_logged_for_admins(db, auth):
     assert body["columns"] == ["n"] and body["rows"] == [[500]]
     assert client.post("/api/ask", json={"question": ""}, headers=analyst).status_code == 422
     entries = client.get("/api/log", headers=header(client, "alice", "alice-password")).json()["entries"]
-    assert [(e["username"], e["question"]) for e in entries] == [("bob", "how many orders")]
+    assert entries == [{"at": entries[0]["at"], "username": "bob", "ok": True}]   # no question text is stored
 
 
 def test_dashboard_numbers(db, auth):
@@ -192,7 +192,7 @@ def test_shipped_demo_accounts_are_valid(tmp_path):
     assert fresh.login("viewer", "viewer123")["role"] == "viewer"
 
 
-def test_demo_login_gives_only_a_viewer_and_only_when_configured(tmp_path, db, monkeypatch):
+def test_demo_login_gives_ask_but_never_admin_and_only_when_configured(tmp_path, db, monkeypatch):
     import json
 
     demo = tmp_path / "demo.json"
@@ -204,10 +204,54 @@ def test_demo_login_gives_only_a_viewer_and_only_when_configured(tmp_path, db, m
     assert off.post("/api/demo-login").status_code == 404
 
     monkeypatch.setenv("COPILOT_DEMO_USERS", str(demo))
-    on = TestClient(create_app(db, fake_llm(), Auth(tmp_path / "b.db", secret="s")))
+    on = TestClient(create_app(db, fake_llm("select count(*) as n from orders"), Auth(tmp_path / "b.db", secret="s")))
     assert on.get("/api/health").json()["demo"] is True
     session = on.post("/api/demo-login").json()
-    assert session["username"] == "guest" and session["role"] == "viewer"
+    assert session["username"].startswith("demo-") and session["role"] == "analyst"
     headers = {"Authorization": f"Bearer {session['token']}"}
     assert on.get("/api/dashboard", headers=headers).status_code == 200
-    assert on.post("/api/ask", json={"question": "hi"}, headers=headers).status_code == 403
+    assert on.post("/api/ask", json={"question": "how many orders"}, headers=headers).status_code == 200
+    assert on.get("/api/users", headers=headers).status_code == 403
+    assert on.get("/api/log", headers=headers).status_code == 403
+
+
+def test_ask_limit_per_person(db, auth, monkeypatch):
+    monkeypatch.setenv("COPILOT_ASK_PER_HOUR", "2")
+    sql = "select count(*) as n from orders"
+    client = client_for(db, auth, sql, sql, sql, sql, sql, sql)
+    bob, alice = header(client, "bob", "bob-password"), header(client, "alice", "alice-password")
+    ask = lambda h: client.post("/api/ask", json={"question": "how many orders"}, headers=h)
+    assert [ask(bob).status_code, ask(bob).status_code] == [200, 200]
+    blocked = ask(bob)
+    assert blocked.status_code == 429 and "this hour" in blocked.json()["detail"]
+    assert [ask(alice).status_code for _ in range(3)] == [200, 200, 200]   # admins are not limited
+
+
+def test_ask_limit_for_the_whole_site_per_day(db, auth, monkeypatch):
+    monkeypatch.setenv("COPILOT_ASK_PER_DAY", "2")
+    sql = "select count(*) as n from orders"
+    client = client_for(db, auth, sql, sql, sql)
+    bob = header(client, "bob", "bob-password")
+    ask = lambda: client.post("/api/ask", json={"question": "how many orders"}, headers=bob)
+    assert [ask().status_code, ask().status_code] == [200, 200]
+    blocked = ask()
+    assert blocked.status_code == 429 and "daily" in blocked.json()["detail"]
+
+
+def test_old_log_rows_are_scrubbed(tmp_path):
+    import sqlite3
+    path = tmp_path / "old.db"
+    a = Auth(path, secret="s")
+    with sqlite3.connect(path) as con:
+        con.execute("insert into log values (1.0, 'x', 'secret question', 'select 1', null)")
+    Auth(path, secret="s")                          # opening again scrubs
+    with sqlite3.connect(path) as con:
+        assert con.execute("select question, sql from log").fetchall() == [("", "")]
+
+
+def test_demo_names_are_reserved_and_demo_tokens_cannot_be_forged_upward(tmp_path):
+    a = Auth(tmp_path / "r.db", secret="s")
+    with pytest.raises(ValueError, match="reserved"):
+        a.add_user("demo-abc123", "long-password-1", "viewer")
+    forged = a.make_token("demo-x", "admin", demo=True)          # even a demo token claiming admin
+    assert a.read_token(forged)["role"] == "analyst"

@@ -64,6 +64,8 @@ class Auth:
                 "create table if not exists log (at real, username text, question text,"
                 " sql text, error text)"
             )
+            # The log keeps who asked and whether it worked, never what was asked.
+            con.execute("update log set question = '', sql = '' where question != '' or sql != ''")
 
     def _db(self) -> sqlite3.Connection:
         return sqlite3.connect(self.path)
@@ -73,6 +75,8 @@ class Auth:
         username = username.strip()
         if not 3 <= len(username) <= 40:
             raise ValueError("Username must be 3 to 40 characters")
+        if username.lower().startswith("demo-"):
+            raise ValueError('Usernames starting with "demo-" are reserved for demo visits')
         if role not in ROLES:
             raise ValueError(f"Role must be one of {', '.join(ROLES)}")
         if len(password) < MIN_PASSWORD:
@@ -114,10 +118,11 @@ class Auth:
         self.failures.pop(username, None)
         return {"token": self.make_token(username, row[1]), "username": username, "role": row[1]}
 
-    def make_token(self, username: str, role: str, lifetime: int = TOKEN_LIFETIME) -> str:
-        payload = base64.urlsafe_b64encode(
-            json.dumps({"u": username, "r": role, "exp": time.time() + lifetime}).encode()
-        ).decode()
+    def make_token(self, username: str, role: str, lifetime: int = TOKEN_LIFETIME, demo: bool = False) -> str:
+        claims = {"u": username, "r": role, "exp": time.time() + lifetime}
+        if demo:
+            claims["demo"] = True
+        payload = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode()
         return f"{payload}.{self._sign(payload)}"
 
     def _sign(self, payload: str) -> str:
@@ -133,6 +138,9 @@ class Auth:
             raise AuthError("Invalid token") from None
         if data["exp"] < time.time():
             raise AuthError("Session expired, please log in again")
+        if data.get("demo"):
+            # A public demo visit has no account. It is always an analyst, never anything higher.
+            return {"username": data["u"], "role": "analyst"}
         # Check the user still exists, and use the stored role, so changes apply at once.
         with self._db() as con:
             row = con.execute("select role from users where username = ?", (data["u"],)).fetchone()
@@ -141,18 +149,17 @@ class Auth:
         return {"username": data["u"], "role": row[0]}
 
     # --- question log ---
-    def log_question(self, username: str, question: str, sql: str | None, error: str | None):
+    def log_question(self, username: str, ok: bool) -> None:
+        """Record that a question was asked. The question and the SQL stay in the user's browser."""
         with self._db() as con:
-            con.execute("insert into log values (?, ?, ?, ?, ?)",
-                        (time.time(), username, question, sql, error))
+            con.execute("insert into log values (?, ?, '', '', ?)",
+                        (time.time(), username, None if ok else "failed"))
 
     def recent_log(self, limit: int = 50) -> list[dict]:
         with self._db() as con:
-            rows = con.execute(
-                "select at, username, question, sql, error from log order by at desc limit ?",
-                (limit,)).fetchall()
-        return [{"at": a, "username": u, "question": q, "sql": s, "error": e}
-                for a, u, q, s, e in rows]
+            rows = con.execute("select at, username, error from log order by at desc limit ?",
+                               (limit,)).fetchall()
+        return [{"at": a, "username": u, "ok": e is None} for a, u, e in rows]
 
 
 def main() -> None:

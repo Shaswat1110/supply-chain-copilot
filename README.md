@@ -7,16 +7,21 @@ with citations.
 **Live demo:** https://supply-chain-copilot-fps9.onrender.com
 The free host sleeps when idle, so the first load can take about a minute.
 
-**Try it with a demo login.** For the quickest look, click **Try the demo (view-only)** on the login page. To ask questions, log in as the analyst:
+**Try it**
+
+Click **Try the demo (no login)** on the login page. It opens the dashboard and the Ask page right away. Or log in:
 
 | Role | Username | Password | Can do |
 |---|---|---|---|
 | Analyst | `user` | `user@123` | Dashboard, and ask questions |
 | Viewer | `viewer` | `viewer123` | Dashboard only |
 
-These are public demo accounts. There is no admin login here: the admin controls users, so that one stays private.
+There is no admin login here: the admin controls users, so that one stays private.
 Good first questions: *Which 5 states have the highest late delivery rate?* and *What is the refund window for damaged items?*
-The Ask page uses my free model quota, so please keep it to a few questions.
+
+**Privacy and limits.** Your questions and answers are saved only in your own browser, and "Clear History" or logging out
+removes them. The server keeps just who asked and whether it worked, never the question or the SQL. The Ask page runs on my
+free model quota, so each person gets 10 questions an hour and the whole demo is capped per day.
 
 ![Dashboard in light mode](docs/dashboard-light.jpg)
 
@@ -45,7 +50,7 @@ A model that writes SQL can be wrong and still sound sure. So the design assumes
 - **Document search (RAG).** Policy questions go to BM25 search over four short documents, and the model answers from
   the top three sections with citations. The documents are fictional, written for this demo.
 - **Login and roles.** *Viewer* sees the dashboard, *analyst* can also ask questions, *admin* can also manage users
-  and read the question log. Passwords are hashed with scrypt, tokens are signed and expire after 8 hours, and
+  and see recent activity. A one-click demo visit gets analyst rights only, for two hours. Passwords are hashed with scrypt, tokens are signed and expire after 8 hours, and
   repeated failed logins lock a username for a minute.
 - **React dashboard.** KPI cards, a revenue line, category and state bars, and review scores. Every chart has a
   table view for keyboard and screen-reader users. Light and dark mode, a sidebar that can auto-hide, and a layout
@@ -144,17 +149,18 @@ the image on every push; I have not built it locally.
 service). Enter `COPILOT_ADMIN_PASSWORD` and `LLM_API_KEY` when asked. Other hosts that run a container work with the
 same variables; the port comes from `PORT`.
 
-The demo logins come from `deploy/demo_users.json`, which the image copies in and the app reads at startup
+The demo button and logins come from `deploy/demo_users.json`, which the image copies in and the app reads at startup
 (`COPILOT_DEMO_USERS`). Only viewer and analyst are accepted from that file, never admin. If you run this image yourself,
 change the file or run with `-e COPILOT_DEMO_USERS=` to turn it off.
 
 On the free plan the service sleeps after 15 minutes idle, its disk is wiped on restart, and it does not redeploy on
 push when the repository was added by URL. Each restart recreates the admin from the environment and loses other
-users and the question log.
+users and the activity log.
 
 ## Limits
 
-- Logins are rate limited per username in memory, so the limit resets on restart and applies per process.
+- Logins and questions are rate limited in memory, so the limits reset on restart and apply per process. Set
+  `COPILOT_ASK_PER_HOUR` (default 10) and `COPILOT_ASK_PER_DAY` (default 200, whole site) to change the question limits.
 - The SQL runs read-only, but a wrong answer can still look convincing. Check the SQL shown with each answer.
 - The model sees the schema and your question, not the data. Each question is sent to the model provider you configure.
 - Accuracy is one run per row on a single author's question set; see [Accuracy](#accuracy).

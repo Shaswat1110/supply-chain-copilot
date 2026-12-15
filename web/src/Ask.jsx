@@ -11,13 +11,15 @@ const SUGGESTIONS = [
 const HISTORY_KEY = "copilot-history";
 const KEEP = 12;
 
+// History lives only in this browser (local storage). The server never receives or keeps it.
 export function clearHistory() {
-  sessionStorage.removeItem(HISTORY_KEY);
+  localStorage.removeItem(HISTORY_KEY);
+  sessionStorage.removeItem(HISTORY_KEY);  // from earlier versions
 }
 
 function loadHistory() {
   try {
-    return JSON.parse(sessionStorage.getItem(HISTORY_KEY)) || [];
+    return JSON.parse(localStorage.getItem(HISTORY_KEY)) || [];
   } catch {
     return [];
   }
@@ -25,7 +27,7 @@ function loadHistory() {
 
 function saveHistory(items) {
   try {
-    sessionStorage.setItem(HISTORY_KEY, JSON.stringify(items));
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(items));
   } catch {
     // Storage full or blocked: history just lasts until the next reload.
   }
@@ -148,7 +150,7 @@ export default function Ask() {
       </form>
       {history.length === 0 && !busy && (
         <div className="suggestions">
-          <p className="muted">Ask about orders, delivery, sellers or policies. Start with one of these:</p>
+          <p className="muted">Ask about orders, delivery, sellers or policies. Your questions and history stay in this browser. Start with one of these:</p>
           <div className="suggestion-grid">
             {SUGGESTIONS.map(([topic, text]) => (
               <button type="button" className="suggestion" key={text} onClick={() => setQuestion(text)}>
@@ -169,7 +171,10 @@ export default function Ask() {
         ))}
       </div>
       {history.length > 0 && (
-        <p className="muted"><button type="button" className="link" onClick={() => update([])}>Clear History</button></p>
+        <p className="muted">
+          <button type="button" className="link" onClick={() => update([])}>Clear History</button>
+          {" "}Saved in this browser only. The server keeps who asked and whether it worked, not what you asked.
+        </p>
       )}
     </>
   );

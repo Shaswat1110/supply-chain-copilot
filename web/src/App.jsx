@@ -74,8 +74,8 @@ function Login({ onLogin, notice }) {
       {demo && (
         <>
           <div className="or" aria-hidden="true"><span>or</span></div>
-          <button type="button" className="ghost" onClick={tryDemo}>Try the demo (view-only)</button>
-          <p className="muted small">Opens the dashboard without a login. To try the Ask page, use the analyst login from the README.</p>
+          <button type="button" className="ghost" onClick={tryDemo}>Try the demo (no login)</button>
+          <p className="muted small">Opens the dashboard and the Ask page, limited to a few questions an hour. Your history stays in this browser.</p>
         </>
       )}
     </form>
@@ -178,7 +178,7 @@ export default function App() {
             <span className="avatar" aria-hidden="true">{session.username.slice(0, 1).toUpperCase()}</span>
             <span className="user-text">
               <strong translate="no">{session.username}</strong>
-              <span className="role">{ROLE_NAMES[session.role] || session.role}</span>
+              <span className="role">{session.username.startsWith("demo-") ? "Demo visitor" : ROLE_NAMES[session.role] || session.role}</span>
             </span>
           </div>
           <div className="foot-actions">

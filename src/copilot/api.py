@@ -2,6 +2,8 @@
 
 import json
 import os
+import secrets
+import time
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException
@@ -58,15 +60,33 @@ def seed_demo_users(auth: Auth, path: str | None) -> list[str]:
 
 
 
-def demo_viewer_name(auth: Auth, path: str | None) -> str | None:
-    """The demo viewer's username, if the demo file names one and that account exists as a viewer."""
-    if not path or not Path(path).is_file():
-        return None
-    existing = {u["username"]: u["role"] for u in auth.users()}
-    for entry in json.loads(Path(path).read_text(encoding="utf-8")):
-        if entry.get("role") == "viewer" and existing.get(entry.get("username")) == "viewer":
-            return entry["username"]
-    return None
+def demo_enabled(path: str | None) -> bool:
+    """True when this server ships a demo accounts file, so the login page can offer the demo button."""
+    return bool(path) and Path(path).is_file()
+
+
+class AskLimiter:
+    """Caps model use so a public demo cannot drain the free quota: a few questions per person per hour, and a
+    daily cap for the whole site. In memory, so it resets when the server restarts. Admins are not limited."""
+
+    def __init__(self, per_hour: int, per_day: int):
+        self.per_hour, self.per_day = per_hour, per_day
+        self.by_user: dict[str, list[float]] = {}
+        self.all: list[float] = []
+
+    def check(self, who: str) -> None:
+        now = time.time()
+        self.all = [t for t in self.all if now - t < 86400]
+        mine = [t for t in self.by_user.get(who, []) if now - t < 3600]
+        if len(self.all) >= self.per_day:
+            raise HTTPException(429, "The demo has reached its daily question limit. The dashboard still works; "
+                                     "try Ask again tomorrow.")
+        if len(mine) >= self.per_hour:
+            wait = max(1, int((mine[0] + 3600 - now) / 60) + 1)
+            raise HTTPException(429, f"You have used your {self.per_hour} questions for this hour. "
+                                     f"Try again in about {wait} minutes.")
+        self.by_user[who] = mine + [now]
+        self.all.append(now)
 
 
 def create_app(
@@ -82,7 +102,9 @@ def create_app(
         auth.add_user(admin_name, admin_password, "admin")
     demo_path = os.environ.get("COPILOT_DEMO_USERS")
     seed_demo_users(auth, demo_path)
-    demo_viewer = demo_viewer_name(auth, demo_path)
+    demo_on = demo_enabled(demo_path)
+    limiter = AskLimiter(int(os.environ.get("COPILOT_ASK_PER_HOUR", "10")),
+                         int(os.environ.get("COPILOT_ASK_PER_DAY", "200")))
 
     app = FastAPI(title="Supply Chain Analytics Copilot")
     dashboard_cache: dict[float, dict] = {}
@@ -111,14 +133,16 @@ def create_app(
 
     @app.get("/api/health")
     def health():
-        return {"status": "ok", "database": db_path.is_file(), "demo": demo_viewer is not None}
+        return {"status": "ok", "database": db_path.is_file(), "demo": demo_on}
 
     @app.post("/api/demo-login")
     def demo_login():
-        """One-click viewer session for the public demo. Never issues anything above viewer."""
-        if demo_viewer is None:
-            raise HTTPException(404, "No demo account on this server")
-        return {"token": auth.make_token(demo_viewer, "viewer"), "username": demo_viewer, "role": "viewer"}
+        """A visitor session for the public demo: dashboard and Ask, never user management. Each click gets its
+        own name, so the per-person question limit applies to that visit."""
+        if not demo_on:
+            raise HTTPException(404, "No demo on this server")
+        name = f"demo-{secrets.token_hex(3)}"
+        return {"token": auth.make_token(name, "analyst", lifetime=2 * 3600, demo=True), "username": name, "role": "analyst"}
 
     @app.post("/api/login")
     def login(body: Login):
@@ -143,11 +167,14 @@ def create_app(
     @app.post("/api/ask")
     def answer(body: Question, user: dict = Depends(user_with("analyst"))):
         need_database()
+        if user["role"] != "admin":
+            limiter.check(user["username"])
         try:
             result = ask(body.question, db_path, llm)
         except LLMError as error:
+            auth.log_question(user["username"], ok=False)
             raise HTTPException(502, str(error)) from error
-        auth.log_question(user["username"], body.question, result.get("sql"), result.get("error"))
+        auth.log_question(user["username"], ok=not result.get("error"))
         result["model"] = os.environ.get("LLM_MODEL")  # shown so users can see which model wrote the SQL
         return result
 

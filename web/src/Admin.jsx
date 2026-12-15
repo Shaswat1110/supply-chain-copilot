@@ -45,7 +45,7 @@ export default function Admin({ me }) {
 
   return (
     <>
-      <div className="page-head"><h1>Admin</h1><p className="muted">Manage who can sign in, and review recent questions.</p></div>
+      <div className="page-head"><h1>Admin</h1><p className="muted">Manage who can sign in, and see recent activity.</p></div>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="panel">
         <h2>Users</h2>
@@ -77,18 +77,18 @@ export default function Admin({ me }) {
         </form>
       </div>
       <div className="panel">
-        <h2>Recent questions</h2>
-        {entries.length === 0 ? <p className="muted">Nothing asked yet.</p> : (
+        <h2>Recent activity</h2>
+        <p className="muted small">Question text is not stored on the server. Each person's history stays in their own browser.</p>
+        {entries.length === 0 ? <p className="muted">No questions asked yet.</p> : (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>When</th><th>User</th><th>Question</th><th>Result</th></tr></thead>
+              <thead><tr><th>When</th><th>User</th><th>Result</th></tr></thead>
               <tbody>
                 {entries.map((e, i) => (
                   <tr key={i}>
                     <td>{new Date(e.at * 1000).toLocaleString()}</td>
                     <td>{e.username}</td>
-                    <td>{e.question}</td>
-                    <td>{e.error ? "failed" : "ok"}</td>
+                    <td>{e.ok ? "ok" : "failed"}</td>
                   </tr>
                 ))}
               </tbody>
