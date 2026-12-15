@@ -3,8 +3,10 @@
 Ask questions about orders and deliveries in plain English and get the SQL, the result and a simple chart.
 
 **Status:** pipeline, question-to-SQL, document search (RAG), evaluation harness (56 questions), login with three
-roles, a React dashboard, Docker and CI. Not done yet: no accuracy has been measured with a real model, it has not
-run on the real Olist data, and it is not deployed anywhere.
+roles, a React dashboard, Docker and CI. Not done yet: no accuracy has been measured with a real model, and it
+is not deployed anywhere. It has been run on the real Olist data: 99,441 orders load,
+the quality checks pass (one warning: 8 delivered orders have no delivery date, which is in the source data), and all 56 gold
+queries return rows.
 
 ## How it works
 
@@ -55,7 +57,8 @@ python scripts/make_sample_data.py
 python -m copilot.pipeline --raw data/sample
 ```
 
-Create the first admin (it asks for the password), then start the app:
+Put the model settings in a `.env` file (copy `.env.example`; it is git-ignored), or set them in the shell. Create the first
+admin (it asks for the password), then start the app:
 
 ```powershell
 python -m copilot.auth add admin admin

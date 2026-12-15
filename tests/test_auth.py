@@ -144,3 +144,17 @@ def test_missing_database_is_reported(tmp_path, auth):
 def test_health_needs_no_login(db, auth):
     body = client_for(db, auth).get("/api/health").json()
     assert body == {"status": "ok", "database": True}
+
+
+def test_env_file_fills_missing_variables_only(tmp_path, monkeypatch):
+    from copilot import load_env
+    env = tmp_path / ".env"
+    env.write_text('# comment\nTEST_A=from-file\nTEST_B="quoted"\nTEST_C=from-file\n', encoding="utf-8")
+    monkeypatch.delenv("TEST_A", raising=False)
+    monkeypatch.delenv("TEST_B", raising=False)
+    monkeypatch.setenv("TEST_C", "from-shell")
+    load_env(env)
+    import os
+    assert (os.environ["TEST_A"], os.environ["TEST_B"], os.environ["TEST_C"]) == ("from-file", "quoted", "from-shell")
+    monkeypatch.delenv("TEST_A")
+    monkeypatch.delenv("TEST_B")
