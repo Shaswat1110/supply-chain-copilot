@@ -10,11 +10,12 @@
     <script>
       // Set the theme before the page paints, so there is no flash of the wrong one.
       (function () {
+        var colors = { light: "#fafafa", dark: "#08090a", forest: "#0b1411" };
         var saved = null;
         try { saved = localStorage.getItem("copilot-theme"); } catch (e) {}
-        var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
-        document.documentElement.dataset.theme = dark ? "dark" : "light";
-        document.querySelector('meta[name="theme-color"]').setAttribute("content", dark ? "#0f1217" : "#f7f8fa");
+        var theme = colors[saved] ? saved : (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.dataset.theme = theme;
+        document.querySelector('meta[name="theme-color"]').setAttribute("content", colors[theme]);
       })();
     </script>
     <div id="root"></div>

@@ -1,12 +1,20 @@
 const KEY = "copilot-theme";
 
+export const THEMES = [
+  ["light", "Light"],
+  ["dark", "Dark"],
+  ["forest", "Forest"],
+];
+const PAGE_COLOR = { light: "#fafafa", dark: "#08090a", forest: "#0b1411" };
+
 export function currentTheme() {
-  return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+  const theme = document.documentElement.dataset.theme;
+  return PAGE_COLOR[theme] ? theme : "light";
 }
 
 export function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#0f1217" : "#f7f8fa");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", PAGE_COLOR[theme]);
 }
 
 export function chooseTheme(theme) {

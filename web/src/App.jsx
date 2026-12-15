@@ -2,10 +2,20 @@ import React, { useEffect, useState } from "react";
 import { api, getSession, saveSession } from "./api.js";
 import Dashboard from "./Dashboard.jsx";
 import Ask, { clearHistory } from "./Ask.jsx";
-import { chooseTheme, currentTheme } from "./theme.js";
+import { THEMES, chooseTheme, currentTheme } from "./theme.js";
 import Admin from "./Admin.jsx";
 
 const RANK = { viewer: 0, analyst: 1, admin: 2 };
+const SIDEBAR_KEY = "copilot-sidebar";
+
+function loadSidebarMode() {
+  try {
+    return localStorage.getItem(SIDEBAR_KEY) === "auto" ? "auto" : "pinned";
+  } catch {
+    return "pinned";
+  }
+}
+
 const ROLE_NAMES = { viewer: "Viewer", analyst: "Analyst", admin: "Administrator" };
 const TABS = [
   ["dashboard", "Dashboard", "viewer"],
@@ -55,6 +65,8 @@ export default function App() {
   const [tab, setTab] = useState(tabFromHash());
   const [notice, setNotice] = useState("");
   const [theme, setTheme] = useState(currentTheme());
+  const [sidebarMode, setSidebarMode] = useState(loadSidebarMode);
+  const [peek, setPeek] = useState(false);
 
   // The tab lives in the URL, so reloads and shared links open the same page.
   useEffect(() => {
@@ -83,10 +95,20 @@ export default function App() {
     setSession(null);
   }
 
-  function toggleTheme() {
-    const next = theme === "dark" ? "light" : "dark";
+  function pickTheme(next) {
     chooseTheme(next);
     setTheme(next);
+  }
+
+  function toggleSidebarMode() {
+    const next = sidebarMode === "auto" ? "pinned" : "auto";
+    setSidebarMode(next);
+    setPeek(false);
+    try {
+      localStorage.setItem(SIDEBAR_KEY, next);
+    } catch {
+      // Not saved; the choice lasts until the page is reloaded.
+    }
   }
 
   if (!session) return <Login onLogin={login} notice={notice} />;
@@ -94,14 +116,36 @@ export default function App() {
   const current = tabs.some(([id]) => id === tab) ? tab : "dashboard";
 
   return (
-    <div className="shell">
+    <div className={sidebarMode === "auto" ? "shell auto-hide" : "shell"}
+      onKeyDown={(e) => e.key === "Escape" && setPeek(false)}>
       <a className="skip" href="#main">Skip to Content</a>
-      <aside className="sidebar">
-        <div className="brand"><span className="mark" aria-hidden="true" />Supply Chain Copilot</div>
+      {sidebarMode === "auto" && (
+        <>
+          <div className="edge" aria-hidden="true" />
+          <button type="button" className="menu-handle" aria-label="Open navigation" aria-expanded={peek}
+            onClick={() => setPeek(true)}>
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <path d="M4 6h16M4 12h16M4 18h10" />
+            </svg>
+          </button>
+        </>
+      )}
+      <aside className={peek ? "sidebar peek" : "sidebar"} onMouseLeave={() => setPeek(false)}>
+        <div className="brand-row">
+          <div className="brand"><span className="mark" aria-hidden="true" />Supply Chain Copilot</div>
+          <button type="button" className="icon-btn" onClick={toggleSidebarMode}
+            aria-pressed={sidebarMode === "auto"}
+            aria-label={sidebarMode === "auto" ? "Keep sidebar open" : "Auto-hide sidebar"}
+            title={sidebarMode === "auto" ? "Keep sidebar open" : "Auto-hide sidebar"}>
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              {sidebarMode === "auto" ? <path d="M12 17v5M9 3h6l-1 7 3 3H7l3-3z" /> : <path d="M15 6l-6 6 6 6" />}
+            </svg>
+          </button>
+        </div>
         <nav aria-label="Main">
           {tabs.map(([id, title]) => (
             <a key={id} href={`#${id}`} className={current === id ? "tab active" : "tab"}
-              aria-current={current === id ? "page" : undefined}>
+              aria-current={current === id ? "page" : undefined} onClick={() => setPeek(false)}>
               {title}
             </a>
           ))}
@@ -115,16 +159,12 @@ export default function App() {
             </span>
           </div>
           <div className="foot-actions">
-            <button type="button" className="btn" onClick={toggleTheme} aria-pressed={theme === "dark"}>
-              <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                {theme === "dark" ? (
-                  <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>
-                ) : (
-                  <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
-                )}
-              </svg>
-              {theme === "dark" ? "Light Mode" : "Dark Mode"}
-            </button>
+            <div className="themes" role="group" aria-label="Color theme">
+              {THEMES.map(([id, name]) => (
+                <button key={id} type="button" className={`swatch swatch-${id}`} aria-pressed={theme === id}
+                  aria-label={`${name} theme`} title={`${name} theme`} onClick={() => pickTheme(id)} />
+              ))}
+            </div>
             <button type="button" className="btn" onClick={logout}>
               <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
