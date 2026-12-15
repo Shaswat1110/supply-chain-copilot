@@ -10,6 +10,7 @@ from pathlib import Path
 import duckdb
 
 from copilot.db import UnsafeQuery, run_select, schema_text
+from copilot.rag import default_index
 
 LLM = Callable[[list[dict]], str]
 METRICS_FILE = Path(__file__).parent / "metrics.toml"
@@ -53,16 +54,45 @@ Metric definitions (use these exactly):
 
 The data is historical. Treat max(orders.purchased_at) as today for words like "last month".
 Return only JSON: {{"sql": "<one SELECT>", "explanation": "<one sentence on what it computes>"}}
-If the tables cannot answer the question, return {{"sql": null, "explanation": "<why>"}}"""
+If the question is about a policy, rule, definition or process rather than numbers in the tables,
+return {{"docs": "<short search query for the policy documents>"}}
+If neither the tables nor the policy documents can answer, return {{"sql": null, "explanation": "<why>"}}"""
 
 
-def parse_reply(reply: str) -> tuple[str | None, str]:
+DOCS_PROMPT = """Answer the question using only the excerpts below.
+If they do not answer it, say that they do not. Cite each fact with its source in square brackets,
+for example [returns-policy.md > Refund timing]. Be brief."""
+
+
+def parse_reply(reply: str) -> dict:
     start, end = reply.find("{"), reply.rfind("}")
     try:
         data = json.loads(reply[start : end + 1])
-        return data["sql"], str(data.get("explanation", ""))
-    except (ValueError, KeyError, TypeError) as error:
+    except ValueError as error:
         raise LLMError("The model did not return the expected JSON") from error
+    if not isinstance(data, dict) or not ("sql" in data or data.get("docs")):
+        raise LLMError("The model did not return the expected JSON")
+    return data
+
+
+def empty_result(attempt: int = 1) -> dict:
+    return {"sql": None, "explanation": "", "attempts": attempt, "columns": [], "rows": [],
+            "truncated": False, "error": None, "answer": None, "sources": []}
+
+
+def answer_from_docs(question: str, search_query: str, llm: LLM) -> dict:
+    result = empty_result()
+    hits = default_index().search(search_query, k=3) or default_index().search(question, k=3)
+    if not hits:
+        result["answer"] = "I could not find anything about that in the policy documents."
+        return result
+    excerpts = "\n\n".join(f"[{chunk.source}]\n{chunk.text}" for _, chunk in hits)
+    result["answer"] = llm([
+        {"role": "system", "content": DOCS_PROMPT},
+        {"role": "user", "content": f"Excerpts:\n{excerpts}\n\nQuestion: {question}"},
+    ]).strip()
+    result["sources"] = [chunk.source for _, chunk in hits]
+    return result
 
 
 def ask(question: str, db_path: Path, llm: LLM = chat_llm) -> dict:
@@ -72,9 +102,12 @@ def ask(question: str, db_path: Path, llm: LLM = chat_llm) -> dict:
     ]
     for attempt in (1, 2):
         reply = llm(messages)
-        sql, explanation = parse_reply(reply)
-        result = {"sql": sql, "explanation": explanation, "attempts": attempt,
-                  "columns": [], "rows": [], "truncated": False, "error": None}
+        data = parse_reply(reply)
+        if data.get("docs"):
+            return answer_from_docs(question, str(data["docs"]), llm)
+        sql = data["sql"]
+        result = empty_result(attempt)
+        result["sql"], result["explanation"] = sql, str(data.get("explanation", ""))
         if not sql:
             return result
         try:

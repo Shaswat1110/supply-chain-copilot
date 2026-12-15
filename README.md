@@ -2,8 +2,8 @@
 
 Ask questions about orders and deliveries in plain English and get the SQL, the result and a simple chart.
 
-**Status:** pipeline, question-to-SQL, evaluation harness, API and a basic page. Not built yet: document search
-(RAG), login and roles, deployment. No accuracy has been measured with a real model yet.
+**Status:** pipeline, question-to-SQL, document search (RAG), evaluation harness, API and a basic page. Not built
+yet: login and roles, deployment. No accuracy has been measured with a real model yet.
 
 ## How it works
 
@@ -12,6 +12,17 @@ Ask questions about orders and deliveries in plain English and get the SQL, the 
 3. `agent.py` asks a model for SQL and retries once if it fails.
 4. `db.py` allows one `SELECT` only, on a read-only database with file access off.
 5. `evaluate.py` compares results against the hand-written SQL in `eval/questions.jsonl`.
+6. Questions about policies go to `rag.py` instead: it splits the documents in `src/copilot/knowledge/` by heading,
+   ranks sections with BM25, and the model answers from the top 3 with citations. The documents are fictional,
+   written for this demo.
+
+## Document search results
+
+`python -m copilot.evaluate_docs` checks search alone on 14 questions (no model needed). Current baseline with
+keyword search: **9/14 correct at rank 1, 12/14 in the top 3**. The misses are wording mismatches, such as
+"postage" vs "shipping" and "dispute" vs "appeal". Next step: add embeddings and combine them with BM25, then
+re-measure. The documents and questions were written by the same person, so treat the numbers as a baseline, not
+a benchmark.
 
 ## Data
 

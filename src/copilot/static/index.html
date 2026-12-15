@@ -19,7 +19,9 @@
          placeholder="Which 5 sellers have the most late orders?">
   <button>Ask</button>
 </form>
-<p id="status" role="status"></p>
+<p id="status" role="status" style="white-space: pre-wrap"></p>
+<small id="sources-title" hidden>Sources</small>
+<ul id="sources"></ul>
 <pre id="sql" hidden></pre>
 <div id="chart"></div>
 <table id="table"></table>
@@ -31,6 +33,8 @@ $("form").addEventListener("submit", async (event) => {
   event.preventDefault();
   $("status").textContent = "Working...";
   $("sql").hidden = true;
+  $("sources").replaceChildren();
+  $("sources-title").hidden = true;
   $("chart").replaceChildren();
   $("table").replaceChildren();
   try {
@@ -41,7 +45,9 @@ $("form").addEventListener("submit", async (event) => {
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.detail);
-    $("status").textContent = data.error || data.explanation + (data.truncated ? " (first 200 rows)" : "");
+    $("status").textContent = data.error || data.answer || data.explanation + (data.truncated ? " (first 200 rows)" : "");
+    $("sources").replaceChildren(...data.sources.map((s) => el("li", s)));
+    $("sources-title").hidden = !data.sources.length;
     if (data.sql) { $("sql").textContent = data.sql; $("sql").hidden = false; }
     draw(data.columns, data.rows);
   } catch (error) {

@@ -15,7 +15,7 @@ dev = ["pytest", "httpx"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-copilot = ["*.sql", "*.toml", "static/*"]
+copilot = ["*.sql", "*.toml", "static/*", "knowledge/*.md"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src", "scripts"]

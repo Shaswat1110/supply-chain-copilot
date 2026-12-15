@@ -1,0 +1,14 @@
+{"question": "How long do customers have to send something back?", "expected": ["returns-policy.md > Return window"]}
+{"question": "When will I get my money back after returning an item?", "expected": ["returns-policy.md > Refund timing"]}
+{"question": "Who covers postage if the product arrived broken?", "expected": ["returns-policy.md > Who pays return shipping", "returns-policy.md > Damaged on arrival"]}
+{"question": "What makes a delivery count as late?", "expected": ["delivery-sla.md > What counts as late"]}
+{"question": "How many days can a seller take to hand parcels to the carrier?", "expected": ["delivery-sla.md > Seller handling time"]}
+{"question": "At what point do customers get refunded automatically for slow deliveries?", "expected": ["delivery-sla.md > Escalating delayed orders"]}
+{"question": "What late rate gets a seller a warning?", "expected": ["seller-performance.md > Thresholds"]}
+{"question": "Can sellers dispute a penalty?", "expected": ["seller-performance.md > Appeals"]}
+{"question": "Which order statuses exist?", "expected": ["data-dictionary.md > Order status values"]}
+{"question": "Does revenue include shipping costs?", "expected": ["data-dictionary.md > Revenue"]}
+{"question": "How is a customer's estimated arrival date worked out?", "expected": ["delivery-sla.md > Estimated delivery date"]}
+{"question": "Do small sellers get a scorecard?", "expected": ["seller-performance.md > Minimum volume"]}
+{"question": "What happens if a package is damaged when it arrives?", "expected": ["returns-policy.md > Damaged on arrival"]}
+{"question": "How is the review score chosen when an order has more than one?", "expected": ["data-dictionary.md > Reviews"]}
