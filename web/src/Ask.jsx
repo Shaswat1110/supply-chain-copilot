@@ -2,10 +2,11 @@ import React, { useState } from "react";
 import { api } from "./api.js";
 import { BarChart, format } from "./charts.jsx";
 
-const EXAMPLES = [
-  "Which 5 states have the highest late delivery rate?",
-  "What was revenue by month?",
-  "What is the refund window for damaged items?",
+const SUGGESTIONS = [
+  ["Delivery", "Which 5 states have the highest late delivery rate?"],
+  ["Revenue", "What was revenue in each month?"],
+  ["Sellers", "Which 5 sellers have the highest revenue?"],
+  ["Policy", "What is the refund window for damaged items?"],
 ];
 const HISTORY_KEY = "copilot-history";
 const KEEP = 12;
@@ -37,12 +38,21 @@ function barRows(rows) {
   return ordered ? items : [...items].sort((a, b) => b.value - a.value);
 }
 
+const RATE_COLUMN = /rate|share|ratio|percent|pct/i;
+
+// A fraction in a column called "rate" or "share" reads better as a percentage.
+function isRate(name, values) {
+  return RATE_COLUMN.test(name) && values.every((v) => typeof v === "number" && v >= 0 && v <= 1);
+}
+
 function Result({ item, open }) {
   const { result, error } = item;
   if (error) return <p className="error" role="alert">{error}</p>;
   const twoColumns = result.columns?.length === 2 && result.rows.length > 1 &&
     result.rows.every((r) => r[1] !== null && !Number.isNaN(Number(r[1])));
   const by = result.model ? ` by ${result.model}` : "";
+  const rateColumns = (result.columns || []).map((c, i) => isRate(c, result.rows.map((r) => r[i])));
+  const stat = result.columns?.length === 1 && result.rows.length === 1 && typeof result.rows[0][0] === "number";
   return (
     <>
       {result.answer && <p className="answer">{result.answer}</p>}
@@ -56,10 +66,16 @@ function Result({ item, open }) {
           <pre>{result.sql}</pre>
         </details>
       )}
-      {twoColumns && (
-        <BarChart rows={barRows(result.rows)} label="name" value="value" kind="count" />
+      {stat && (
+        <p className="stat" translate="no">
+          {format(result.rows[0][0], rateColumns[0] ? "percent" : "count", true)}
+          {/^[a-z_ ]+$/i.test(result.columns[0]) && <span>{result.columns[0].replace(/_/g, " ")}</span>}
+        </p>
       )}
-      {result.columns?.length > 0 && (
+      {twoColumns && (
+        <BarChart rows={barRows(result.rows)} label="name" value="value" kind={rateColumns[1] ? "percent" : "count"} />
+      )}
+      {result.columns?.length > 0 && !stat && (
         <div className="table-wrap">
           <table>
             <thead><tr>{result.columns.map((c) => <th key={c}>{c}</th>)}</tr></thead>
@@ -67,7 +83,7 @@ function Result({ item, open }) {
               {result.rows.map((row, i) => (
                 <tr key={i}>{row.map((cell, j) => (
                   <td key={j} className={typeof cell === "number" ? "num" : undefined}>
-                    {cell === null ? "" : typeof cell === "number" ? format(cell, "count", true) : String(cell)}
+                    {cell === null ? "" : typeof cell === "number" ? format(cell, rateColumns[j] ? "percent" : "count", true) : String(cell)}
                   </td>
                 ))}</tr>
               ))}
@@ -117,6 +133,7 @@ export default function Ask() {
 
   return (
     <>
+      <div className="page-head"><h1>Ask</h1><p className="muted">Plain-English questions, answered with SQL you can read.</p></div>
       <form onSubmit={submit} className="ask">
         <input
           value={question}
@@ -129,12 +146,19 @@ export default function Ask() {
         />
         <button disabled={busy || question.trim().length < 3}>{busy ? "Working…" : "Ask"}</button>
       </form>
-      <p className="muted examples">
-        Try:{" "}
-        {EXAMPLES.map((text) => (
-          <button type="button" className="link" key={text} onClick={() => setQuestion(text)}>{text}</button>
-        ))}
-      </p>
+      {history.length === 0 && !busy && (
+        <div className="suggestions">
+          <p className="muted">Ask about orders, delivery, sellers or policies. Start with one of these:</p>
+          <div className="suggestion-grid">
+            {SUGGESTIONS.map(([topic, text]) => (
+              <button type="button" className="suggestion" key={text} onClick={() => setQuestion(text)}>
+                <span>{topic}</span>
+                {text}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div aria-live="polite">
         {busy && <p className="muted" role="status">Asking the model to write SQL, then running it…</p>}
         {history.map((item, index) => (

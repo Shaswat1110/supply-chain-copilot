@@ -12,7 +12,9 @@ select
     (select sum(i.price) from order_items i join orders o using (order_id) where {COUNTED}) as revenue,
     (select avg(is_late::int) from orders) as late_delivery_rate,
     (select avg(date_diff('day', purchased_at, delivered_at)) from orders) as delivery_days,
-    (select avg(score) from reviews) as review_score
+    (select avg(score) from reviews) as review_score,
+    (select min(purchased_at)::date from orders) as first_order,
+    (select max(purchased_at)::date from orders) as last_order
 """
 
 SERIES = {

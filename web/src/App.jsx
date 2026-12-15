@@ -32,7 +32,8 @@ function Login({ onLogin, notice }) {
 
   return (
     <form className="login panel" onSubmit={submit}>
-      <h1>Supply Chain Copilot</h1>
+      <h1 className="brand"><span className="mark" aria-hidden="true" />Supply Chain Copilot</h1>
+      <p className="muted">Ask questions about orders and deliveries in plain English.</p>
       <label>Username
         <input name="username" value={form.username} autoComplete="username" spellCheck={false} required
           onChange={(e) => setForm({ ...form, username: e.target.value })} />
@@ -94,8 +95,8 @@ export default function App() {
   return (
     <div className="shell">
       <a className="skip" href="#main">Skip to Content</a>
-      <header>
-        <h1 className="brand">Supply Chain Copilot</h1>
+      <aside className="sidebar">
+        <div className="brand"><span className="mark" aria-hidden="true" />Supply Chain Copilot</div>
         <nav aria-label="Main">
           {tabs.map(([id, title]) => (
             <a key={id} href={`#${id}`} className={current === id ? "tab active" : "tab"}
@@ -104,12 +105,14 @@ export default function App() {
             </a>
           ))}
         </nav>
-        <span className="who">{session.username} ({session.role})</span>
-        <button className="link" onClick={toggleTheme} aria-pressed={theme === "dark"}>
-          {theme === "dark" ? "Light Mode" : "Dark Mode"}
-        </button>
-        <button className="link" onClick={logout}>Log Out</button>
-      </header>
+        <div className="side-foot">
+          <span className="who">{session.username} <em>{session.role}</em></span>
+          <button className="link" onClick={toggleTheme} aria-pressed={theme === "dark"}>
+            {theme === "dark" ? "Light Mode" : "Dark Mode"}
+          </button>
+          <button className="link" onClick={logout}>Log Out</button>
+        </div>
+      </aside>
       <main id="main" tabIndex={-1}>
         <div hidden={current !== "dashboard"}><Dashboard /></div>
         {RANK[session.role] >= RANK.analyst && <div hidden={current !== "ask"}><Ask /></div>}
