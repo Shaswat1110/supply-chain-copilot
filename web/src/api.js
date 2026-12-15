@@ -22,14 +22,19 @@ export class ApiError extends Error {
 
 export async function api(path, { method = "GET", body } = {}) {
   const session = getSession();
-  const response = await fetch(path, {
-    method,
-    headers: {
-      ...(body ? { "Content-Type": "application/json" } : {}),
-      ...(session ? { Authorization: `Bearer ${session.token}` } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  let response;
+  try {
+    response = await fetch(path, {
+      method,
+      headers: {
+        ...(body ? { "Content-Type": "application/json" } : {}),
+        ...(session ? { Authorization: `Bearer ${session.token}` } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError("Cannot reach the server. Check that it is running, then try again.", 0);
+  }
   const data = await response.json().catch(() => ({}));
   if (response.status === 401 && session) {
     saveSession(null);

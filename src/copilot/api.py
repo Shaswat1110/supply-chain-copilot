@@ -71,6 +71,10 @@ def create_app(
         index = STATIC / "index.html"
         return FileResponse(index) if index.is_file() else HTMLResponse(NOT_BUILT)
 
+    @app.get("/api/health")
+    def health():
+        return {"status": "ok", "database": db_path.is_file()}
+
     @app.post("/api/login")
     def login(body: Login):
         try:

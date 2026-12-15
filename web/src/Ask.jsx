@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { api } from "./api.js";
-import { BarChart } from "./charts.jsx";
+import { BarChart, format } from "./charts.jsx";
 
 const EXAMPLES = [
   "Which 5 states have the highest late delivery rate?",
@@ -73,7 +73,9 @@ export default function Ask() {
                 <thead><tr>{result.columns.map((c) => <th key={c}>{c}</th>)}</tr></thead>
                 <tbody>
                   {result.rows.map((row, i) => (
-                    <tr key={i}>{row.map((cell, j) => <td key={j}>{String(cell ?? "")}</td>)}</tr>
+                    <tr key={i}>{row.map((cell, j) => (
+                      <td key={j} className={typeof cell === "number" ? "num" : undefined}>{cell === null ? "" : typeof cell === "number" ? format(cell, "count", true) : String(cell)}</td>
+                    ))}</tr>
                   ))}
                 </tbody>
               </table>

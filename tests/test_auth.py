@@ -139,3 +139,8 @@ def test_missing_database_is_reported(tmp_path, auth):
     assert client.get("/api/dashboard", headers=header(client, "vera", "vera-password")).status_code == 503
 
 
+
+
+def test_health_needs_no_login(db, auth):
+    body = client_for(db, auth).get("/api/health").json()
+    assert body == {"status": "ok", "database": True}

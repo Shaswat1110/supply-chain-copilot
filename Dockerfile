@@ -14,4 +14,5 @@ RUN pip install --no-cache-dir .
 # The database and users live in /app/data: mount a volume there.
 # Set COPILOT_SECRET, COPILOT_ADMIN_USER, COPILOT_ADMIN_PASSWORD and the LLM_* variables at run time.
 EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=5s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"
 CMD ["uvicorn", "copilot.api:app", "--host", "0.0.0.0", "--port", "8000"]

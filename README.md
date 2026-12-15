@@ -35,6 +35,9 @@ Unzip the CSV files into `data/raw/`. The data is not included here; check its l
 
 ## Run
 
+Fastest way to try it on made-up data (installs, builds, creates the database, asks you for an admin login and starts the
+server): `.\run.ps1`. Use `.\run.ps1 -Real` once the Olist CSVs are in `data\raw`. The steps it runs are below.
+
 ```powershell
 python -m venv .venv
 .venv\Scripts\Activate.ps1

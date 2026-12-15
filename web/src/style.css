@@ -73,3 +73,6 @@ form button:not(.link):hover, .login button:hover { background: #1558c0; }
 .muted { color: #596273; }
 main:focus { outline: none; }
 .bar-label { min-width: 0; }
+
+.panel pre, .panel .bars { margin: 14px 0; }
+td.num { text-align: right; font-variant-numeric: tabular-nums; }
