@@ -5,6 +5,7 @@ services:
     runtime: docker
     plan: free
     healthCheckPath: /api/health
+    autoDeployTrigger: commit
     envVars:
       - key: COPILOT_SECRET
         generateValue: true
