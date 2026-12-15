@@ -85,14 +85,25 @@ docker run -p 8000:8000 -v ${PWD}/data:/app/data -e COPILOT_SECRET=<random> -e C
 `COPILOT_ADMIN_USER` and `COPILOT_ADMIN_PASSWORD` create the first admin only when there are no users yet. The
 image has not been built on my machine (no Docker installed); CI builds it on every push.
 
-## Deploying
+## Deploying (Render, free)
 
-Any host that runs a container and keeps a disk works (Render, Fly.io, Railway). Put the built `olist.duckdb` on
-the persistent disk at `/app/data`, set the environment variables above, and expose port 8000. Use HTTPS in front,
-since logins send passwords.
+`render.yaml` describes the service. The image includes a 19 MB cleaned copy of the data (`deploy/olist.duckdb`, see
+`deploy/NOTICE.md` for the licence and credit).
+
+1. Push the repository to GitHub.
+2. On render.com choose New, then Blueprint, and pick the repository.
+3. When asked, enter `COPILOT_ADMIN_PASSWORD` (8+ characters) and `LLM_API_KEY`.
+
+The free plan sleeps after 15 minutes without traffic and takes about a minute to wake, and its disk is wiped on every
+restart. The admin account is recreated from the environment on each start; other users and the question log are lost.
+Other hosts that run a container work too: set the same variables and expose the port in `PORT`.
 
 ## Limits
 
 - Logins are rate limited per username in memory, so the limit resets on restart and is per server process.
 - The model sees the schema and your question, and its SQL runs read-only, but a wrong answer can still look
   convincing. Check the SQL shown with each answer.
+
+## Credits
+
+Data: [Olist Brazilian E-Commerce Public Dataset](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce), CC BY-NC-SA 4.0.
