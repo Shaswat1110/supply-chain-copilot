@@ -13,6 +13,8 @@ COPY --from=web /static ./src/copilot/static
 RUN pip install --no-cache-dir .
 # The cleaned demo database ships with the image. Set COPILOT_DB to use another one.
 COPY deploy/olist.duckdb ./data/olist.duckdb
+COPY deploy/demo_users.json ./demo_users.json
+ENV COPILOT_DEMO_USERS=/app/demo_users.json
 # Set COPILOT_SECRET, COPILOT_ADMIN_USER, COPILOT_ADMIN_PASSWORD and the LLM_* variables at run time.
 # Hosts such as Render pass the port in PORT.
 ENV PORT=8000

@@ -1,5 +1,6 @@
 """Web API. The React page is built into the static folder."""
 
+import json
 import os
 from pathlib import Path
 
@@ -34,6 +35,28 @@ class NewUser(BaseModel):
     role: str
 
 
+
+def seed_demo_users(auth: Auth, path: str | None) -> list[str]:
+    """Create the public demo logins listed in a JSON file, if they do not exist yet.
+
+    A free host wipes its disk on every restart, so accounts added in the Admin tab disappear. This brings the
+    demo accounts back. Only viewer and analyst are allowed here: an admin login must never be a public one.
+    """
+    if not path or not Path(path).is_file():
+        return []
+    made = []
+    for entry in json.loads(Path(path).read_text(encoding="utf-8")):
+        name, password, role = entry.get("username", ""), entry.get("password", ""), entry.get("role", "")
+        if role not in ("viewer", "analyst") or any(u["username"] == name for u in auth.users()):
+            continue
+        try:
+            auth.add_user(name, password, role)
+            made.append(name)
+        except ValueError:
+            continue
+    return made
+
+
 def create_app(
     db_path: Path | None = None,
     llm: LLM = chat_llm,
@@ -45,6 +68,7 @@ def create_app(
     admin_name, admin_password = os.environ.get("COPILOT_ADMIN_USER"), os.environ.get("COPILOT_ADMIN_PASSWORD")
     if admin_name and admin_password and not auth.users():
         auth.add_user(admin_name, admin_password, "admin")
+    seed_demo_users(auth, os.environ.get("COPILOT_DEMO_USERS"))
 
     app = FastAPI(title="Supply Chain Analytics Copilot")
     dashboard_cache: dict[float, dict] = {}

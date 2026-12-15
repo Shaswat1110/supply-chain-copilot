@@ -5,7 +5,18 @@ database, and shows you the query, the numbers and a chart. Questions about poli
 with citations.
 
 **Live demo:** https://supply-chain-copilot-fps9.onrender.com
-The free host sleeps when idle, so the first load can take about a minute. Login is by invitation: ask me for an account.
+The free host sleeps when idle, so the first load can take about a minute.
+
+**Try it with a demo login**
+
+| Role | Username | Password | Can do |
+|---|---|---|---|
+| Analyst | `user` | `user@123` | Dashboard, and ask questions |
+| Viewer | `viewer` | `viewer123` | Dashboard only |
+
+These are public demo accounts. There is no admin login here: the admin controls users, so that one stays private.
+Good first questions: *Which 5 states have the highest late delivery rate?* and *What is the refund window for damaged items?*
+The Ask page uses my free model quota, so please keep it to a few questions.
 
 ![Dashboard in light mode](docs/dashboard-light.jpg)
 
@@ -132,6 +143,10 @@ the image on every push; I have not built it locally.
 **Render (free):** push to GitHub, choose New, then Blueprint, and pick the repository (`render.yaml` describes the
 service). Enter `COPILOT_ADMIN_PASSWORD` and `LLM_API_KEY` when asked. Other hosts that run a container work with the
 same variables; the port comes from `PORT`.
+
+The demo logins come from `deploy/demo_users.json`, which the image copies in and the app reads at startup
+(`COPILOT_DEMO_USERS`). Only viewer and analyst are accepted from that file, never admin. If you run this image yourself,
+change the file or run with `-e COPILOT_DEMO_USERS=` to turn it off.
 
 On the free plan the service sleeps after 15 minutes idle, its disk is wiped on restart, and it does not redeploy on
 push when the repository was added by URL. Each restart recreates the admin from the environment and loses other

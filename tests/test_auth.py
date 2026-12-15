@@ -158,3 +158,34 @@ def test_env_file_fills_missing_variables_only(tmp_path, monkeypatch):
     assert (os.environ["TEST_A"], os.environ["TEST_B"], os.environ["TEST_C"]) == ("from-file", "quoted", "from-shell")
     monkeypatch.delenv("TEST_A")
     monkeypatch.delenv("TEST_B")
+
+
+def test_demo_users_are_seeded_without_overwriting_or_admins(tmp_path, auth):
+    import json
+    from copilot.api import seed_demo_users
+
+    path = tmp_path / "demo.json"
+    path.write_text(json.dumps([
+        {"username": "guest", "password": "guest-pass-1", "role": "viewer"},
+        {"username": "bob", "password": "other-password", "role": "viewer"},      # exists: left alone
+        {"username": "boss", "password": "boss-password-1", "role": "admin"},     # never allowed
+        {"username": "tiny", "password": "short", "role": "viewer"},              # too short: skipped
+    ]))
+    assert seed_demo_users(auth, str(path)) == ["guest"]
+    roles = {u["username"]: u["role"] for u in auth.users()}
+    assert roles["guest"] == "viewer" and roles["bob"] == "analyst"
+    assert "boss" not in roles and "tiny" not in roles
+    assert seed_demo_users(auth, str(path)) == []          # running again changes nothing
+    assert seed_demo_users(auth, None) == []
+    assert seed_demo_users(auth, str(tmp_path / "missing.json")) == []
+
+
+def test_shipped_demo_accounts_are_valid(tmp_path):
+    from pathlib import Path
+    from copilot.api import seed_demo_users
+
+    fresh = Auth(tmp_path / "fresh.db", secret="s")
+    made = seed_demo_users(fresh, str(Path(__file__).parent.parent / "deploy" / "demo_users.json"))
+    assert sorted(made) == ["user", "viewer"]
+    assert fresh.login("user", "user@123")["role"] == "analyst"
+    assert fresh.login("viewer", "viewer123")["role"] == "viewer"
