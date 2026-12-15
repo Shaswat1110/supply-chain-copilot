@@ -1,15 +1,8 @@
 const KEY = "copilot-theme";
-
-export const THEMES = [
-  ["light", "Light"],
-  ["dark", "Dark"],
-  ["forest", "Forest"],
-];
-const PAGE_COLOR = { light: "#fafafa", dark: "#08090a", forest: "#0b1411" };
+const PAGE_COLOR = { light: "#fafafa", dark: "#08090a" };
 
 export function currentTheme() {
-  const theme = document.documentElement.dataset.theme;
-  return PAGE_COLOR[theme] ? theme : "light";
+  return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
 }
 
 export function applyTheme(theme) {

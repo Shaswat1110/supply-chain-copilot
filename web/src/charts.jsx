@@ -34,11 +34,11 @@ export function DataTable({ rows, columns }) {
 }
 
 // Horizontal bars: good for names of different length, such as states and categories.
-export function BarChart({ rows, label, value, kind }) {
+export function BarChart({ rows, label, value, kind, tone = 1 }) {
   if (!rows.length) return <p className="muted">No data.</p>;
   const largest = Math.max(...rows.map((r) => Number(r[value])), 1e-9);
   return (
-    <div className="bars" role="img" aria-label={`Bar chart of ${value} by ${label}`}>
+    <div className={`bars tone-${tone}`} role="img" aria-label={`Bar chart of ${value} by ${label}`}>
       {rows.map((r) => (
         <div className="bar-row" key={r[label]} title={`${r[label]}: ${format(r[value], kind, true)}`}>
           <span className="bar-label">{r[label]}</span>
@@ -53,7 +53,7 @@ export function BarChart({ rows, label, value, kind }) {
 }
 
 // A line over time with a soft fill and a hover readout. Plain SVG keeps the page free of a chart library.
-export function LineChart({ rows, label, value, kind }) {
+export function LineChart({ rows, label, value, kind, tone = 1 }) {
   const [hover, setHover] = useState(null);
   if (rows.length < 2) return <p className="muted">Not enough months to draw a line.</p>;
   const W = 600, H = 220, pad = { l: 48, r: 16, t: 14, b: 28 };
@@ -81,12 +81,12 @@ export function LineChart({ rows, label, value, kind }) {
   const tipX = tip ? Math.min(Math.max(tip.cx - tipW / 2, pad.l), W - pad.r - tipW) : 0;
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="line" role="img" aria-label={`${value} by ${label}`}
+    <svg viewBox={`0 0 ${W} ${H}`} className={`line tone-${tone}`} role="img" aria-label={`${value} by ${label}`}
       onMouseMove={move} onMouseLeave={() => setHover(null)}>
       <defs>
         <linearGradient id="area-fill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.18" />
-          <stop offset="100%" stopColor="var(--accent)" stopOpacity="0" />
+          <stop offset="0%" stopColor="var(--mark)" stopOpacity="0.18" />
+          <stop offset="100%" stopColor="var(--mark)" stopOpacity="0" />
         </linearGradient>
       </defs>
       {ticks.map((t) => (
