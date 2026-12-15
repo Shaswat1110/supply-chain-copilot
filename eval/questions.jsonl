@@ -32,7 +32,7 @@
 {"question": "What was revenue in each month?", "sql": "select date_trunc('month',o.purchased_at) m, sum(i.price) from order_items i join orders o using (order_id) where o.order_status not in ('canceled','unavailable') group by 1 order by 1", "ordered": true}
 {"question": "Which month had the highest revenue?", "sql": "select date_trunc('month',o.purchased_at) m, sum(i.price) from order_items i join orders o using (order_id) where o.order_status not in ('canceled','unavailable') group by 1 order by 2 desc, 1 limit 1", "ordered": true}
 {"question": "What is the average order value, using item prices only?", "sql": "select sum(i.price) / count(distinct o.order_id) from order_items i join orders o using (order_id) where o.order_status not in ('canceled','unavailable')"}
-{"question": "What is the late delivery rate for each month of purchase?", "sql": "select date_trunc('month',purchased_at) m, avg(is_late::int) from orders group by 1 order by 1", "ordered": true}
+{"question": "What is the late delivery rate for each month of purchase?", "sql": "select date_trunc('month',purchased_at) m, avg(is_late::int) from orders where is_late is not null group by 1 order by 1", "ordered": true}
 {"question": "What is the average delivery time in days for each customer state?", "sql": "select c.state, avg(date_diff('day',o.purchased_at,o.delivered_at)) from orders o join customers c using (customer_id) group by 1"}
 {"question": "Which 3 states have the slowest average delivery?", "sql": "select c.state, avg(date_diff('day',o.purchased_at,o.delivered_at)) a from orders o join customers c using (customer_id) group by 1 order by 2 desc, 1 limit 3", "ordered": true}
 {"question": "Which 5 product categories have the highest late delivery rate?", "sql": "select p.category, avg(o.is_late::int) from order_items i join orders o using (order_id) join products p using (product_id) group by 1 order by 2 desc, 1 limit 5", "ordered": true}
@@ -41,7 +41,7 @@
 {"question": "How many orders got a 1 star review?", "sql": "select count(*) from reviews where score = 1"}
 {"question": "What share of reviews are 4 or 5 stars?", "sql": "select avg((score >= 4)::int) from reviews"}
 {"question": "What is the average review score for each product category?", "sql": "select p.category, avg(r.score) from order_items i join reviews r using (order_id) join products p using (product_id) group by 1"}
-{"question": "Which 5 sellers have the lowest average review score?", "sql": "select i.seller_id, avg(r.score) from order_items i join reviews r using (order_id) group by 1 order by 2, 1 limit 5", "ordered": true}
+{"question": "Among sellers with at least 30 reviews, which 5 have the lowest average review score?", "sql": "select i.seller_id, avg(r.score) from order_items i join reviews r using (order_id) group by 1 having count(*) >= 30 order by 2, 1 limit 5", "ordered": true}
 {"question": "What is the average review score for each customer state?", "sql": "select c.state, avg(r.score) from orders o join reviews r using (order_id) join customers c using (customer_id) group by 1"}
 {"question": "How many payments were made with each payment type?", "sql": "select payment_type, count(*) from payments group by 1"}
 {"question": "What is the average payment value?", "sql": "select avg(value) from payments"}

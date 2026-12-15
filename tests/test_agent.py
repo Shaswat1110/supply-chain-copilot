@@ -62,3 +62,20 @@ def test_scorer(db):
     questions = load_questions()[:2]
     right_then_wrong = fake_llm(questions[0]["sql"], "select -1")
     assert [r["passed"] for r in evaluate(db, right_then_wrong, questions)] == [True, False]
+
+
+def test_parse_reply_handles_fences_and_escaped_quotes():
+    from copilot.agent import parse_reply
+    assert parse_reply('```json\n{"sql": "select 1", "explanation": "x"}\n```')["sql"] == "select 1"
+    assert parse_reply('```json\n{\\"sql\\": \\"select 1\\", \\"explanation\\": \\"x\\"}\n```')["sql"] == "select 1"
+
+
+def test_unreadable_reply_is_retried_once(db):
+    replies = iter(["not json", json.dumps({"sql": "select count(*) from orders", "explanation": "x"})])
+    answer = ask("how many orders", db, lambda messages: next(replies))
+    assert answer["rows"] == [(500,)] and answer["attempts"] == 2
+
+
+def test_month_label_equals_first_of_month():
+    from datetime import datetime
+    assert same_result([(datetime(2017, 11, 1), 5)], [("2017-11", 5)], ordered=False)

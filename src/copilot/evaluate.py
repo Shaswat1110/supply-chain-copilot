@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import re
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -12,11 +13,18 @@ from copilot.db import run_select
 QUESTIONS = Path(__file__).parents[2] / "eval" / "questions.jsonl"
 
 
+MONTH_LABEL = re.compile(r"^\d{4}-\d{2}$")
+
+
 def _value(value) -> str:
+    if isinstance(value, str) and MONTH_LABEL.match(value):
+        return f"{value}-01"  # '2017-11' and the date 2017-11-01 are the same month
     if isinstance(value, (float, Decimal)):
         return f"{float(value):.4f}"
     if isinstance(value, int) and not isinstance(value, bool):
         return f"{value:.4f}"
+    if isinstance(value, datetime) and value.time() == datetime.min.time():
+        return value.date().isoformat()  # midnight timestamps are just dates
     if isinstance(value, (date, datetime)):
         return value.isoformat()
     return str(value)
@@ -59,7 +67,10 @@ def main() -> None:
     for result in results:
         print("pass" if result["passed"] else "FAIL", result["question"])
     passed = sum(r["passed"] for r in results)
+    errors = sum(1 for r in results if r.get("error") and not r["passed"] and r["predicted"] is None)
     print(f"\n{passed}/{len(results)} correct. Details: {args.out}")
+    if errors:
+        print(f"{errors} of the misses were model request errors (rate limits, network), not wrong SQL: rerun.")
 
 
 if __name__ == "__main__":

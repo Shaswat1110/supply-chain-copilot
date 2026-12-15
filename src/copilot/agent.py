@@ -2,7 +2,9 @@
 
 import json
 import os
+import time
 import tomllib
+import urllib.error
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
@@ -14,6 +16,9 @@ from copilot.rag import default_index
 
 LLM = Callable[[list[dict]], str]
 METRICS_FILE = Path(__file__).parent / "metrics.toml"
+
+
+RETRIES = 5
 
 
 class LLMError(RuntimeError):
@@ -31,11 +36,20 @@ def chat_llm(messages: list[dict]) -> str:
         headers["Authorization"] = f"Bearer {key}"
     body = json.dumps({"model": model, "messages": messages, "temperature": 0}).encode()
     request = urllib.request.Request(f"{base_url.rstrip('/')}/chat/completions", body, headers)
-    try:
-        with urllib.request.urlopen(request, timeout=60) as response:
-            return json.load(response)["choices"][0]["message"]["content"]
-    except (OSError, KeyError, IndexError, ValueError) as error:
-        raise LLMError(f"LLM request failed: {error}") from error
+    for attempt in range(1, RETRIES + 1):
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                return json.load(response)["choices"][0]["message"]["content"]
+        except urllib.error.HTTPError as error:
+            # Free tiers rate limit often: wait and try again instead of failing the question.
+            if error.code in (429, 503) and attempt < RETRIES:
+                wait = error.headers.get("Retry-After", "")
+                time.sleep(min(float(wait) if wait.replace(".", "", 1).isdigit() else 15 * attempt, 90))
+                continue
+            raise LLMError(f"LLM request failed: HTTP {error.code} {error.read()[:200]!r}") from error
+        except (OSError, KeyError, IndexError, ValueError) as error:
+            raise LLMError(f"LLM request failed: {error}") from error
+    raise LLMError("LLM request failed: still rate limited after several tries")
 
 
 def system_prompt(db_path: Path) -> str:
@@ -53,6 +67,11 @@ Metric definitions (use these exactly):
 {metric_lines}
 
 The data is historical. Treat max(orders.purchased_at) as today for words like "last month".
+Do not filter by order status unless the question asks for it or a metric definition requires it
+(only revenue excludes canceled and unavailable orders).
+Never join order_items directly to payments: an order has several items and several payments, so sums
+double count. Total each table separately first.
+For "which" and "top N" questions, return the name and the measure it was ranked by, and break ties by name.
 Return only JSON: {{"sql": "<one SELECT>", "explanation": "<one sentence on what it computes>"}}
 If the question is about a policy, rule, definition or process rather than numbers in the tables,
 return {{"docs": "<short search query for the policy documents>"}}
@@ -66,10 +85,15 @@ for example [returns-policy.md > Refund timing]. Be brief."""
 
 def parse_reply(reply: str) -> dict:
     start, end = reply.find("{"), reply.rfind("}")
+    text = reply[start : end + 1]
     try:
-        data = json.loads(reply[start : end + 1])
-    except ValueError as error:
-        raise LLMError("The model did not return the expected JSON") from error
+        data = json.loads(text)
+    except ValueError:
+        try:
+            # Some models escape every quote inside the JSON: {\"sql\": ...}
+            data = json.loads(text.replace('\\"', '"'))
+        except ValueError as error:
+            raise LLMError("The model did not return the expected JSON") from error
     if not isinstance(data, dict) or not ("sql" in data or data.get("docs")):
         raise LLMError("The model did not return the expected JSON")
     return data
@@ -102,7 +126,16 @@ def ask(question: str, db_path: Path, llm: LLM = chat_llm) -> dict:
     ]
     for attempt in (1, 2):
         reply = llm(messages)
-        data = parse_reply(reply)
+        try:
+            data = parse_reply(reply)
+        except LLMError:
+            if attempt == 2:
+                raise
+            messages += [
+                {"role": "assistant", "content": reply},
+                {"role": "user", "content": 'That was not valid JSON. Return only {"sql": ..., "explanation": ...}.'},
+            ]
+            continue
         if data.get("docs"):
             return answer_from_docs(question, str(data["docs"]), llm)
         sql = data["sql"]

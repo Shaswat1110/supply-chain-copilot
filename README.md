@@ -3,8 +3,8 @@
 Ask questions about orders and deliveries in plain English and get the SQL, the result and a simple chart.
 
 **Status:** pipeline, question-to-SQL, document search (RAG), evaluation harness (56 questions), login with three
-roles, a React dashboard, Docker and CI. Not done yet: no accuracy has been measured with a real model, and it
-is not deployed anywhere. It has been run on the real Olist data: 99,441 orders load,
+roles, a React dashboard, Docker and CI. Measured: 50 of 56 questions correct (89%) with Gemini 3.5 Flash-Lite on
+the real data, see `eval/RESULTS.md` for the method and caveats. Not done yet: it is not deployed anywhere. It has been run on the real Olist data: 99,441 orders load,
 the quality checks pass (one warning: 8 delivered orders have no delivery date, which is in the source data), and all 56 gold
 queries return rows.
 
