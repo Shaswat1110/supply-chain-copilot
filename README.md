@@ -2,6 +2,8 @@
 
 Ask questions about orders and deliveries in plain English and get the SQL, the result and a simple chart.
 
+**Live demo:** https://supply-chain-copilot-fps9.onrender.com (free host: the first load after idle takes about a minute; login is by invitation, so ask me for an account).
+
 **Status:** pipeline, question-to-SQL, document search (RAG), evaluation harness (56 questions), login with three
 roles, a React dashboard, Docker and CI. Measured: 50 of 56 questions correct (89%) with Gemini 3.5 Flash-Lite on
 the real data, see `eval/RESULTS.md` for the method and caveats. Not done yet: it is not deployed anywhere. It has been run on the real Olist data: 99,441 orders load,
