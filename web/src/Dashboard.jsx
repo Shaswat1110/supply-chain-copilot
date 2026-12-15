@@ -49,6 +49,7 @@ export default function Dashboard() {
         <Panel title="Revenue by Month" rows={data.monthly_revenue}
           columns={[["month", "Month"], ["revenue", "Revenue", "money"]]}>
           <LineChart rows={data.monthly_revenue} label="month" value="revenue" kind="money" />
+          <p className="provenance">Months with fewer than 50 orders are left out; the data starts and ends with almost empty months.</p>
         </Panel>
         <Panel title="Top Categories by Revenue" rows={data.top_categories}
           columns={[["category", "Category"], ["revenue", "Revenue", "money"]]}>

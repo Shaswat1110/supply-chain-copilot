@@ -103,6 +103,7 @@ def create_app(
         except LLMError as error:
             raise HTTPException(502, str(error)) from error
         auth.log_question(user["username"], body.question, result.get("sql"), result.get("error"))
+        result["model"] = os.environ.get("LLM_MODEL")  # shown so users can see which model wrote the SQL
         return result
 
     @app.get("/api/users")

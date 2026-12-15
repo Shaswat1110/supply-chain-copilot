@@ -7,6 +7,16 @@
     <title>Supply Chain Copilot</title>
   </head>
   <body>
+    <script>
+      // Set the theme before the page paints, so there is no flash of the wrong one.
+      (function () {
+        var saved = null;
+        try { saved = localStorage.getItem("copilot-theme"); } catch (e) {}
+        var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+        document.querySelector('meta[name="theme-color"]').setAttribute("content", dark ? "#0f1217" : "#f7f8fa");
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

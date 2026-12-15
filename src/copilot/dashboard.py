@@ -19,7 +19,10 @@ SERIES = {
     "monthly_revenue": f"""
         select strftime(date_trunc('month', o.purchased_at), '%Y-%m') as month, sum(i.price) as revenue
         from order_items i join orders o using (order_id)
-        where {COUNTED} group by 1 order by 1""",
+        where {COUNTED} group by 1
+        -- The dataset starts and ends with almost empty months, which would draw a false cliff.
+        having count(distinct o.order_id) >= 50
+        order by 1""",
     "late_by_state": """
         select c.state, avg(o.is_late::int) as late_rate
         from orders o join customers c using (customer_id)

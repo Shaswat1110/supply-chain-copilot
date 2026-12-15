@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { api, getSession, saveSession } from "./api.js";
 import Dashboard from "./Dashboard.jsx";
-import Ask from "./Ask.jsx";
+import Ask, { clearHistory } from "./Ask.jsx";
+import { chooseTheme, currentTheme } from "./theme.js";
 import Admin from "./Admin.jsx";
 
 const RANK = { viewer: 0, analyst: 1, admin: 2 };
@@ -51,11 +52,13 @@ export default function App() {
   const [session, setSession] = useState(getSession());
   const [tab, setTab] = useState(tabFromHash());
   const [notice, setNotice] = useState("");
+  const [theme, setTheme] = useState(currentTheme());
 
   // The tab lives in the URL, so reloads and shared links open the same page.
   useEffect(() => {
     const onHash = () => setTab(tabFromHash());
     const onEnded = () => {
+      clearHistory();
       setSession(null);
       setNotice("Your session ended. Log in again to continue.");
     };
@@ -73,8 +76,15 @@ export default function App() {
     setNotice("");
   }
   function logout() {
+    clearHistory();
     saveSession(null);
     setSession(null);
+  }
+
+  function toggleTheme() {
+    const next = theme === "dark" ? "light" : "dark";
+    chooseTheme(next);
+    setTheme(next);
   }
 
   if (!session) return <Login onLogin={login} notice={notice} />;
@@ -95,11 +105,14 @@ export default function App() {
           ))}
         </nav>
         <span className="who">{session.username} ({session.role})</span>
+        <button className="link" onClick={toggleTheme} aria-pressed={theme === "dark"}>
+          {theme === "dark" ? "Light Mode" : "Dark Mode"}
+        </button>
         <button className="link" onClick={logout}>Log Out</button>
       </header>
       <main id="main" tabIndex={-1}>
-        {current === "dashboard" && <Dashboard />}
-        {current === "ask" && <Ask />}
+        <div hidden={current !== "dashboard"}><Dashboard /></div>
+        {RANK[session.role] >= RANK.analyst && <div hidden={current !== "ask"}><Ask /></div>}
         {current === "admin" && <Admin me={session} />}
       </main>
     </div>
