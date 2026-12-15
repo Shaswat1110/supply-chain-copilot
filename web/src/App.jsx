@@ -30,6 +30,21 @@ function tabFromHash() {
 function Login({ onLogin, notice }) {
   const [form, setForm] = useState({ username: "", password: "" });
   const [error, setError] = useState("");
+  const [demo, setDemo] = useState(false);
+
+  // The button only shows when this server has a public demo viewer account.
+  useEffect(() => {
+    api("/api/health").then((h) => setDemo(Boolean(h.demo))).catch(() => {});
+  }, []);
+
+  async function tryDemo() {
+    setError("");
+    try {
+      onLogin(await api("/api/demo-login", { method: "POST" }));
+    } catch (e) {
+      setError(e.message);
+    }
+  }
 
   async function submit(event) {
     event.preventDefault();
@@ -56,6 +71,13 @@ function Login({ onLogin, notice }) {
       {notice && <p className="muted" role="status">{notice}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       <button>Log In</button>
+      {demo && (
+        <>
+          <div className="or" aria-hidden="true"><span>or</span></div>
+          <button type="button" className="ghost" onClick={tryDemo}>Try the demo (view-only)</button>
+          <p className="muted small">Opens the dashboard without a login. To try the Ask page, use the analyst login from the README.</p>
+        </>
+      )}
     </form>
   );
 }

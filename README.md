@@ -7,7 +7,7 @@ with citations.
 **Live demo:** https://supply-chain-copilot-fps9.onrender.com
 The free host sleeps when idle, so the first load can take about a minute.
 
-**Try it with a demo login**
+**Try it with a demo login.** For the quickest look, click **Try the demo (view-only)** on the login page. To ask questions, log in as the analyst:
 
 | Role | Username | Password | Can do |
 |---|---|---|---|

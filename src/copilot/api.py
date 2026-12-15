@@ -57,6 +57,18 @@ def seed_demo_users(auth: Auth, path: str | None) -> list[str]:
     return made
 
 
+
+def demo_viewer_name(auth: Auth, path: str | None) -> str | None:
+    """The demo viewer's username, if the demo file names one and that account exists as a viewer."""
+    if not path or not Path(path).is_file():
+        return None
+    existing = {u["username"]: u["role"] for u in auth.users()}
+    for entry in json.loads(Path(path).read_text(encoding="utf-8")):
+        if entry.get("role") == "viewer" and existing.get(entry.get("username")) == "viewer":
+            return entry["username"]
+    return None
+
+
 def create_app(
     db_path: Path | None = None,
     llm: LLM = chat_llm,
@@ -68,7 +80,9 @@ def create_app(
     admin_name, admin_password = os.environ.get("COPILOT_ADMIN_USER"), os.environ.get("COPILOT_ADMIN_PASSWORD")
     if admin_name and admin_password and not auth.users():
         auth.add_user(admin_name, admin_password, "admin")
-    seed_demo_users(auth, os.environ.get("COPILOT_DEMO_USERS"))
+    demo_path = os.environ.get("COPILOT_DEMO_USERS")
+    seed_demo_users(auth, demo_path)
+    demo_viewer = demo_viewer_name(auth, demo_path)
 
     app = FastAPI(title="Supply Chain Analytics Copilot")
     dashboard_cache: dict[float, dict] = {}
@@ -97,7 +111,14 @@ def create_app(
 
     @app.get("/api/health")
     def health():
-        return {"status": "ok", "database": db_path.is_file()}
+        return {"status": "ok", "database": db_path.is_file(), "demo": demo_viewer is not None}
+
+    @app.post("/api/demo-login")
+    def demo_login():
+        """One-click viewer session for the public demo. Never issues anything above viewer."""
+        if demo_viewer is None:
+            raise HTTPException(404, "No demo account on this server")
+        return {"token": auth.make_token(demo_viewer, "viewer"), "username": demo_viewer, "role": "viewer"}
 
     @app.post("/api/login")
     def login(body: Login):

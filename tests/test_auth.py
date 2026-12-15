@@ -141,9 +141,10 @@ def test_missing_database_is_reported(tmp_path, auth):
 
 
 
-def test_health_needs_no_login(db, auth):
+def test_health_needs_no_login(db, auth, monkeypatch):
+    monkeypatch.delenv("COPILOT_DEMO_USERS", raising=False)
     body = client_for(db, auth).get("/api/health").json()
-    assert body == {"status": "ok", "database": True}
+    assert body == {"status": "ok", "database": True, "demo": False}
 
 
 def test_env_file_fills_missing_variables_only(tmp_path, monkeypatch):
@@ -189,3 +190,24 @@ def test_shipped_demo_accounts_are_valid(tmp_path):
     assert sorted(made) == ["user", "viewer"]
     assert fresh.login("user", "user@123")["role"] == "analyst"
     assert fresh.login("viewer", "viewer123")["role"] == "viewer"
+
+
+def test_demo_login_gives_only_a_viewer_and_only_when_configured(tmp_path, db, monkeypatch):
+    import json
+
+    demo = tmp_path / "demo.json"
+    demo.write_text(json.dumps([{"username": "guest", "password": "guest-pass-1", "role": "viewer"}]))
+
+    monkeypatch.delenv("COPILOT_DEMO_USERS", raising=False)
+    off = TestClient(create_app(db, fake_llm(), Auth(tmp_path / "a.db", secret="s")))
+    assert off.get("/api/health").json()["demo"] is False
+    assert off.post("/api/demo-login").status_code == 404
+
+    monkeypatch.setenv("COPILOT_DEMO_USERS", str(demo))
+    on = TestClient(create_app(db, fake_llm(), Auth(tmp_path / "b.db", secret="s")))
+    assert on.get("/api/health").json()["demo"] is True
+    session = on.post("/api/demo-login").json()
+    assert session["username"] == "guest" and session["role"] == "viewer"
+    headers = {"Authorization": f"Bearer {session['token']}"}
+    assert on.get("/api/dashboard", headers=headers).status_code == 200
+    assert on.post("/api/ask", json={"question": "hi"}, headers=headers).status_code == 403
