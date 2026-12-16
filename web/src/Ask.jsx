@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { api } from "./api.js";
 import { BarChart, format } from "./charts.jsx";
 
@@ -47,69 +47,115 @@ function isRate(name, values) {
   return RATE_COLUMN.test(name) && values.every((v) => typeof v === "number" && v >= 0 && v <= 1);
 }
 
-function Result({ item, open }) {
-  const { result, error } = item;
-  if (error) return <p className="error" role="alert">{error}</p>;
-  const twoColumns = result.columns?.length === 2 && result.rows.length > 1 &&
-    result.rows.every((r) => r[1] !== null && !Number.isNaN(Number(r[1])));
-  const by = result.model ? ` by ${result.model}` : "";
-  const rateColumns = (result.columns || []).map((c, i) => isRate(c, result.rows.map((r) => r[i])));
-  const stat = result.columns?.length === 1 && result.rows.length === 1 && typeof result.rows[0][0] === "number";
+const KEYWORDS = /\b(SELECT|DISTINCT|AS|FROM|LEFT JOIN|INNER JOIN|JOIN|ON|WHERE|AND|OR|NOT|IS|NULL|GROUP BY|ORDER BY|HAVING|DESC|ASC|LIMIT|WITH|CASE|WHEN|THEN|ELSE|END)\b/gi;
+
+function Sql({ text }) {
+  // split() with a capturing group puts the keywords at the odd indexes.
+  return <pre>{text.split(KEYWORDS).map((part, i) => (i % 2 ? <span className="kw" key={i}>{part}</span> : part))}</pre>;
+}
+
+// What actually happened to this question, built only from what the server returned.
+function steps(result) {
+  const lines = [];
+  if (result.sources?.length > 0) {
+    lines.push(["ok", "recognised a policy question"], ["ok", `searched the documents, ${result.sources.length} sections found`]);
+    if (result.answer) lines.push(["ok", `answer written${result.model ? ` by ${result.model}` : ""} from those sections`]);
+  } else if (result.sql) {
+    lines.push(["ok", `SQL written${result.model ? ` by ${result.model}` : ""}`]);
+    if (result.attempts > 1) lines.push(["ok", `took ${result.attempts} attempts`]);
+    if (result.error) lines.push(["err", result.error]);
+    else {
+      lines.push(["ok", "safety check: single SELECT"], ["ok", "executed on read-only database"]);
+      const n = result.rows.length;
+      lines.push(["ok", `${n} ${n === 1 ? "row" : "rows"} returned${result.truncated ? " (truncated)" : ""}`]);
+    }
+  } else {
+    lines.push(["--", "no query was run"]);
+  }
+  return lines;
+}
+
+function Log({ result }) {
   return (
-    <>
-      {result.answer && <p className="answer">{result.answer}</p>}
-      {result.explanation && <p>{result.explanation}</p>}
-      {result.error && (
-        <p className="error">The query failed: {result.error}. Try rephrasing the question with the table or measure you mean.</p>
-      )}
-      {result.sql && (
-        <details open={open}>
-          <summary>SQL</summary>
-          <pre>{result.sql}</pre>
-        </details>
-      )}
-      {stat && (
-        <p className="stat" translate="no">
-          {format(result.rows[0][0], rateColumns[0] ? "percent" : "count", true)}
-          {/^[a-z_ ]+$/i.test(result.columns[0]) && <span>{result.columns[0].replace(/_/g, " ")}</span>}
-        </p>
-      )}
-      {twoColumns && (
-        <BarChart rows={barRows(result.rows)} label="name" value="value" kind={rateColumns[1] ? "percent" : "count"} />
-      )}
-      {result.columns?.length > 0 && !stat && (
-        <div className="table-wrap">
-          <table>
-            <thead><tr>{result.columns.map((c) => <th key={c}>{c}</th>)}</tr></thead>
-            <tbody>
-              {result.rows.map((row, i) => (
-                <tr key={i}>{row.map((cell, j) => (
-                  <td key={j} className={typeof cell === "number" ? "num" : undefined}>
-                    {cell === null ? "" : typeof cell === "number" ? format(cell, rateColumns[j] ? "percent" : "count", true) : String(cell)}
-                  </td>
-                ))}</tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {result.truncated && <p className="muted">Only the first rows are shown.</p>}
-      {result.sources?.length > 0 && (
-        <>
-          <h3>Sources</h3>
-          <ul>{result.sources.map((s) => <li key={s}>{s}</li>)}</ul>
-        </>
-      )}
-      <p className="provenance">
-        {result.sql && `SQL written${by}, then run read-only on the database. The numbers come from the database, not from the model.`}
-        {result.sources?.length > 0 && `Answer written${by} from the cited sections only.`}
-      </p>
-    </>
+    <ul className="log">
+      {steps(result).map(([state, text], i) => (
+        <li key={i} className={state === "err" ? "bad" : undefined}><b>{state}</b><span>{text}</span></li>
+      ))}
+    </ul>
   );
 }
 
-export default function Ask() {
+function Result({ item, open }) {
+  const { result, error } = item;
+  if (error) return <div className="panel"><p className="error" role="alert">{error}</p></div>;
+  const columns = result.columns || [];
+  const twoColumns = columns.length === 2 && result.rows.length > 1 &&
+    result.rows.every((r) => r[1] !== null && !Number.isNaN(Number(r[1])));
+  const rateColumns = columns.map((c, i) => isRate(c, result.rows.map((r) => r[i])));
+  const stat = columns.length === 1 && result.rows.length === 1 && typeof result.rows[0][0] === "number";
+  return (
+    <div className="split">
+      <div className="panel">
+        {result.sql ? (
+          <details open={open}>
+            <summary>Query</summary>
+            <Sql text={result.sql} />
+          </details>
+        ) : null}
+        <Log result={result} />
+      </div>
+      <div className="panel">
+        <h3>{result.sources?.length > 0 ? "Answer" : "Result"}</h3>
+        {result.answer && <p className="answer">{result.answer}</p>}
+        {result.explanation && <p className="explanation">{result.explanation}</p>}
+        {result.error && <p className="error">The query failed. Try rephrasing the question with the table or measure you mean.</p>}
+        {stat && (
+          <p className="stat" translate="no">
+            {format(result.rows[0][0], rateColumns[0] ? "percent" : "count", true)}
+            {/^[a-z_ ]+$/i.test(columns[0]) && <span>{columns[0].replace(/_/g, " ")}</span>}
+          </p>
+        )}
+        {twoColumns && (
+          <BarChart rows={barRows(result.rows)} label="name" value="value" kind={rateColumns[1] ? "percent" : "count"} />
+        )}
+        {columns.length > 0 && !stat && (
+          <div className="table-wrap">
+            <table>
+              <thead><tr>{columns.map((c) => <th key={c}>{c}</th>)}</tr></thead>
+              <tbody>
+                {result.rows.map((row, i) => (
+                  <tr key={i}>{row.map((cell, j) => (
+                    <td key={j} className={typeof cell === "number" ? "num" : undefined}>
+                      {cell === null ? "" : typeof cell === "number" ? format(cell, rateColumns[j] ? "percent" : "count", true) : String(cell)}
+                    </td>
+                  ))}</tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {result.sources?.length > 0 && (
+          <>
+            <h3>Sources</h3>
+            <ul>{result.sources.map((s) => <li key={s}>{s}</li>)}</ul>
+          </>
+        )}
+        {result.sql && !result.error && (
+          <p className="provenance">The numbers come from the database, not from the model.</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function Ask({ draft }) {
   const [question, setQuestion] = useState("");
+  // From the Overview page: a suggested question lands in the box, a typed one is sent straight away.
+  useEffect(() => {
+    if (!draft) return;
+    if (draft.send && !busy) run(draft.text);
+    else setQuestion(draft.text);
+  }, [draft]);
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState(loadHistory);
 
@@ -118,9 +164,13 @@ export default function Ask() {
     saveHistory(next);
   }
 
-  async function submit(event) {
+  function submit(event) {
     event.preventDefault();
-    const asked = question.trim();
+    run(question.trim());
+  }
+
+  async function run(asked) {
+    setQuestion("");
     setBusy(true);
     let item;
     try {
@@ -128,8 +178,7 @@ export default function Ask() {
     } catch (e) {
       item = { id: Date.now(), question: asked, error: e.message };
     }
-    update([item, ...history].slice(0, KEEP));
-    setQuestion("");
+    update([item, ...loadHistory()].slice(0, KEEP));
     setBusy(false);
   }
 
@@ -137,6 +186,7 @@ export default function Ask() {
     <>
       <div className="page-head"><h1>Ask</h1><p className="muted">Plain-English questions, answered with SQL you can read.</p></div>
       <form onSubmit={submit} className="ask">
+        <span className="prompt" aria-hidden="true">&gt;</span>
         <input
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
@@ -162,16 +212,16 @@ export default function Ask() {
         </div>
       )}
       <div aria-live="polite">
-        {busy && <p className="muted" role="status">Asking the model to write SQL, then running it…</p>}
+        {busy && <p className="working" role="status">Asking the model to write SQL, then running it…</p>}
         {history.map((item, index) => (
-          <section className="panel" key={item.id}>
-            <h2 className="asked">{item.question}</h2>
+          <section className="run" key={item.id}>
+            <h2 className="asked"><b aria-hidden="true">&gt;</b>{item.question}</h2>
             <Result item={item} open={index === 0} />
           </section>
         ))}
       </div>
       {history.length > 0 && (
-        <p className="muted">
+        <p className="history-foot">
           <button type="button" className="link" onClick={() => update([])}>Clear History</button>
           {" "}Saved in this browser only. The server keeps who asked and whether it worked, not what you asked.
         </p>

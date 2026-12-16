@@ -53,7 +53,7 @@ A model that writes SQL can be wrong and still sound sure. So the design assumes
   and see recent activity. A one-click demo visit gets analyst rights only, for two hours. Passwords are hashed with scrypt, tokens are signed and expire after 8 hours, and
   repeated failed logins lock a username for a minute.
 - **React dashboard.** KPI cards, a revenue line, category and state bars, and review scores. Every chart has a
-  table view for keyboard and screen-reader users. Light and dark mode, a sidebar that can auto-hide, and a layout
+  table view for keyboard and screen-reader users. Ask straight from the dashboard, light and dark mode, and a layout
   that works on phones.
 - **Deploy.** A Docker image, a Render blueprint, and GitHub Actions that run the tests and build the image.
 

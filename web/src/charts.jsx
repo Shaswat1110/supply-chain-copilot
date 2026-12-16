@@ -52,7 +52,7 @@ export function BarChart({ rows, label, value, kind, tone = 1 }) {
   );
 }
 
-// A line over time with a soft fill and a hover readout. Plain SVG keeps the page free of a chart library.
+// A line over time with a hover readout. Plain SVG keeps the page free of a chart library.
 export function LineChart({ rows, label, value, kind, tone = 1 }) {
   const [hover, setHover] = useState(null);
   if (rows.length < 2) return <p className="muted">Not enough months to draw a line.</p>;
@@ -62,7 +62,6 @@ export function LineChart({ rows, label, value, kind, tone = 1 }) {
   const x = (i) => pad.l + (i / (rows.length - 1)) * (W - pad.l - pad.r);
   const y = (v) => H - pad.b - (v / top) * (H - pad.t - pad.b);
   const points = values.map((v, i) => `${x(i)},${y(v)}`).join(" ");
-  const area = `${x(0)},${y(0)} ${points} ${x(rows.length - 1)},${y(0)}`;
   const ticks = [0, 0.5, 1].map((t) => t * top);
   const every = Math.ceil(rows.length / 6);
 
@@ -83,19 +82,12 @@ export function LineChart({ rows, label, value, kind, tone = 1 }) {
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className={`line tone-${tone}`} role="img" aria-label={`${value} by ${label}`}
       onMouseMove={move} onMouseLeave={() => setHover(null)}>
-      <defs>
-        <linearGradient id="area-fill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="var(--mark)" stopOpacity="0.18" />
-          <stop offset="100%" stopColor="var(--mark)" stopOpacity="0" />
-        </linearGradient>
-      </defs>
       {ticks.map((t) => (
         <g key={t}>
           <line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} className="grid" />
           <text x={pad.l - 8} y={y(t) + 4} textAnchor="end" className="tick">{format(t, kind)}</text>
         </g>
       ))}
-      <polygon points={area} fill="url(#area-fill)" />
       <polyline points={points} className="line-path" />
       {hover === null && (
         <text x={x(rows.length - 1)} y={y(values[values.length - 1]) - 10} textAnchor="end" className="end-label">
@@ -106,7 +98,7 @@ export function LineChart({ rows, label, value, kind, tone = 1 }) {
         <g>
           <line x1={tip.cx} x2={tip.cx} y1={pad.t} y2={H - pad.b} className="crosshair" />
           <circle cx={tip.cx} cy={tip.cy} r="4" className="dot" />
-          <rect x={tipX} y={pad.t - 6} width={tipW} height="22" rx="6" className="tip-bg" />
+          <rect x={tipX} y={pad.t - 6} width={tipW} height="22" className="tip-bg" />
           <text x={tipX + 8} y={pad.t + 9} className="tip-text">{tip.text}</text>
         </g>
       )}

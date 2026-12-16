@@ -46,6 +46,7 @@ export default function Admin({ me }) {
   return (
     <>
       <div className="page-head"><h1>Admin</h1><p className="muted">Manage who can sign in, and see recent activity.</p></div>
+      <div className="stack">
       {error && <p className="error" role="alert">{error}</p>}
       <div className="panel">
         <h2>Users</h2>
@@ -95,6 +96,7 @@ export default function Admin({ me }) {
             </table>
           </div>
         )}
+      </div>
       </div>
     </>
   );
